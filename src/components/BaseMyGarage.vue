@@ -786,7 +786,7 @@
           <div class="BaseMyGarage_ShareDialogText">Share your garage to get a chance</div>
           <div class="BaseMyGarage_ShareDialogText">Ends in {{ daysLeft }} days</div>
         </div>
-        <div class="BaseMyGarage_ShareTextSub">The button below will take a print of your 2025 Recap and share it on TDR Discord automatically, but feel free to share by yourself.</div>
+        <div class="BaseMyGarage_ShareTextSub">The button below will take a print of your 2026 Recap and share it on TDR Discord automatically, but feel free to share by yourself.</div>
         <button
           :disabled="autoShareRunning || loading || loadingPastYear"
           class="D_Button D_ButtonDark D_ButtonDark2"
@@ -1152,8 +1152,7 @@ export default {
   },
   watch: {},
   beforeCreate() {
-    window.localStorage.setItem("myGarage_1", "t");
-    window.localStorage.setItem("recap2025", "t");
+    window.localStorage.setItem("recap2026", "t");
     console.log(`${Math.round(window.performance.memory.usedJSHeapSize/1000000)} MB`);
   },
   beforeMount() {
@@ -1282,6 +1281,10 @@ export default {
       const garageMonth = monthOf(new Date(this.userGarage.date).getTime());
       const lastMonth = garageMonth >= 0 ? garageMonth : 11;
 
+      // no intro animation while sharePrint runs: html2canvas would capture the lines half drawn.
+      // Set per series (not plotOptions) so it also reaches HighchartsGeneric's update(), which only passes series
+      const printing = !!this.printingItem;
+
       const classOrder = ["F", "E", "D", "C", "B", "A", "S"]; // S last, so it's drawn on top
       const series = classOrder
         .filter(cls => this.otherDiffStats.new?.[cls]?.cars.length > 0)
@@ -1294,6 +1297,7 @@ export default {
           return {
             name: cls,
             color: Vue.resolveClass(10, cls, "color"),
+            animation: !printing,
             data: counts
           };
         });
@@ -3441,7 +3445,7 @@ export default {
   opacity: 0.3;
 }
 .BaseMyGarage_PastMissed .BaseCardMini_Float {
-  color: grey;
+  opacity: 0.7;
 }
 .BaseMyGarage_PastGarageStats:last-child {
   padding-bottom: 60px;
