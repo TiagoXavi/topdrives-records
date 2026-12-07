@@ -240,11 +240,31 @@
                       </div>
                     </div>
 
-                    <div v-if="otherDiffStats.S_prizes.cars && otherDiffStats.S_prizes.cars.length" class="BaseMyGarage_PastGreatestDayGroup">
-                      <div class="BaseMyGarage_PastSub">{{ $t('m_sPrizes') }} ({{ otherDiffStats.S_prizes.cars.length }})</div>
+                    <div v-if="hasAnyPrizes" class="BaseMyGarage_PastGreatestDayGroup">
+                      <div class="BaseMyGarage_PastSubBox">
+                        <div v-if="!pngLoading" class="BaseMyGarage_PastSubLeft">
+                          <button
+                            :style="`--classC: var(--c${sPrizesListKey});`"
+                            class="D_Button"
+                            @click="cyclePrizesListKey()">
+                            <div class="BaseMyGarage_PastRarityName">{{ sPrizesListKey }}</div>
+                            <i aria-hidden="true" class="ticon-keyboard_arrow_down" style="vertical-align: middle;" />
+                          </button>
+                        </div>
+                        <div class="BaseMyGarage_PastSub BaseMyGarage_PastSubMid">{{ sPrizesListKey }} {{ $t('m_prizes') }} ({{ sPrizesCounter }})</div>
+                        <div v-if="!pngLoading" class="BaseMyGarage_PastSubRight">
+                          <BaseSwitch
+                            :value="showMissedS"
+                            :label="$t(`m_missed`)"
+                            :horizontal="true"
+                            @change="toggleMissedS($event)"
+                          />
+                        </div>
+                      </div>
                       <div class="BaseMyGarage_PastGreatestDayList">
                         <BaseCardMiniButton
-                          v-for="car in otherDiffStats.S_prizes.cars"
+                          v-for="car in sPrizesList"
+                          :class="{ BaseMyGarage_PastMissed: car.missed }"
                           :car="Vue.all_carsObj[car.rid]"
                           @click="T_S.miniCarClick(Vue.all_carsObj[car.rid])"
                         />
@@ -253,6 +273,9 @@
 
                     <div class="BaseMyGarage_PastRarityGroup">
                       <div class="BaseMyGarage_PastSub">{{ $t('m_newCars') }}</div>
+                      <div v-if="otherDiffStats.newCars > 0" class="BaseMyGarage_NewCarsChart">
+                        <HighchartsGeneric :config="newCarsChartConfig" />
+                      </div>
                       <div class="BaseMyGarage_PastRarityBox">
                         <button
                           v-for="(value, key, index) in otherDiffStats.new"
@@ -290,6 +313,43 @@
                     <div v-if="item.t" class="BaseMyGarage_PastSub">{{ $t('m_highlights') }}</div>
                   </div>
 
+                  <div
+                    v-if="item.specialId === 'recap' && userGaragePast.loaded && recapPodiums.length > 0"
+                    class="BaseMyGarage_PastGarage_PodiumLayout">
+                    <button
+                      v-for="podium in recapPodiums"
+                      :key="podium.key"
+                      class="D_Button BaseMyGarage_Podium"
+                      @click="openRanking(item, podium.key, podium.list)">
+                      
+                      <div class="BaseMyGarage_PodiumPlaces">
+                        <div
+                          v-for="place in podiumPlaces(podium.list)"
+                          :key="place.rank"
+                          :class="`BaseMyGarage_PodiumPlace${place.rank}`"
+                          class="BaseMyGarage_PodiumPlace">
+                          <div v-if="place.rank < 4" class="BaseMyGarage_RankShadowLeft" />
+                          <div v-if="place.rank < 4" class="BaseMyGarage_RankShadowRight" />
+                          <div class="BaseMyGarage_RankBack">{{ place.rank }}</div>
+                          <BaseCardGallery
+                            :car="Vue.all_carsObj[place.item.car.rid]"
+                            :options="false"
+                            :tuneText="place.item.car.tun || place.item.car.tunZ"
+                            class="BaseMyGarage_GalleryCard"
+                          />
+                          <div class="BaseMyGarage_PodiumStep">
+                            <div class="BaseMyGarage_PodiumStepValue">
+                              <BaseIconSvg v-if="place.rank === 1" type="laurel" />
+                              <span>{{ hlValueText(place.item.v) }}</span>
+                              <BaseIconSvg v-if="place.rank === 1" type="laurel" />
+                            </div>
+                            <div v-if="place.rank === 1" class="BaseMyGarage_RarityStatsName BaseMyGarage_PodiumTitle">{{ $tc(`m_${podium.key}`, 1) }}</div>
+                          </div>
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+
                   <div v-if="item.t" class="BaseMyGarage_RarityStatsBox BaseMyGarage_RarityStatsBoxCars">
                     <template v-for="(value, key, index) in item.t">
                       <button
@@ -307,7 +367,7 @@
                           </div>
                         </div>
                         <div class="BaseMyGarage_RarityStatsValue">
-                          <div class="BaseMyGarage_RarityStatsValueT">{{ value.pf }}{{ typeof value.v === 'string' ? value.v : value.v % 1 != 0 ? value.v >= 100 ? Math.round(value.v) : Math.round(value.v * 10)/10 : value.v }}{{ value.sf }}</div>
+                          <div class="BaseMyGarage_RarityStatsValueT">{{ value.pf }}{{ hlValueText(value.v) }}{{ value.sf }}</div>
                           <div v-if="value.sub" class="BaseMyGarage_RarityStatsSub">{{ value.sub }}</div>
                         </div>
                         <div class="BaseMyGarage_RarityStatsName">{{ $tc(`m_${key}`,1) }}</div>
@@ -655,7 +715,7 @@
               <div class="BaseMyGarage_OrderedRight">
                 <div class="BaseMyGarage_OrderedCount">#{{ index+1 }}</div>
                 <div class="BaseMyGarage_RarityStatsValue">
-                  <div class="BaseMyGarage_RarityStatsValueT">{{ orderedPrefix }}{{ typeof item.v === 'string' ? item.v : item.v % 1 != 0 ? item.v >= 100 ? Math.round(item.v) : Math.round(item.v * 10)/10 : item.v }}{{ orderedSuffix }}</div>
+                  <div class="BaseMyGarage_RarityStatsValueT">{{ orderedPrefix }}{{ hlValueText(item.v) }}{{ orderedSuffix }}</div>
                   <div v-if="item.sub" class="BaseMyGarage_RarityStatsSub">{{ item.sub }}</div>
                 </div>
               </div>
@@ -801,8 +861,9 @@ class groupStats {
     if (!isPast) this.oldest = new hlCar(0, " days");
     if (!isPast) this.oldestNoUse = new hlCar(0, " days");
     if (!isPast) this.lessUseDay = new hlCar(null);
-    this.mostUseDay = new hlCar(0, "/day");
-    this.mostWinDay = new hlCar(0, "/day");
+    // the recap (isPast) shows these two as top 5 podiums (recapPodiums) instead of tiles
+    if (!isPast) this.mostUseDay = new hlCar(0, "/day");
+    if (!isPast) this.mostWinDay = new hlCar(0, "/day");
     this.mostLoseDay = new hlCar(0, "/day");
     if (!isPast) this.higherRQ = new hlCar(0, "", "RQ");
   }
@@ -836,7 +897,8 @@ export default {
     BaseCardMini,
     BaseGameTag,
     BaseDiscordButton,
-    BaseText
+    BaseText,
+    HighchartsGeneric: () => import('./HighchartsGeneric.vue')
   },
   props: {
     test: {
@@ -856,6 +918,9 @@ export default {
       isTopAdd: false,
       animation: false,
       user: null,
+      showMissedS: false,
+      sPrizesListKey: "S",
+      sPrizesListKeys: ["S", "A", "B"],
       responseText: "",
       uploadType: "home",
       garageYear: 2026,
@@ -864,7 +929,7 @@ export default {
       userGaragePast: {},
       otherDiffStats: {},
       userGaragePastYear: 2025,
-      enableGiveAway: false,
+      enableGiveAway: true,
       pointsPerRarity: {
         S: 20,
         A: 5,
@@ -906,6 +971,7 @@ export default {
       orderedKey: "",
       orderedSuffix: "",
       orderedPrefix: "",
+      recapPodiums: [],
       updateParts: { viewStartIdx: 0, viewEndIdx: 0, visibleStartIdx: 0, visibleEndIdx: 0 },
       newGroupType: "group",
       yearList: [],
@@ -1152,7 +1218,7 @@ export default {
       return this.userHighlights;
     },
     daysLeft() {
-      let endDate = new Date(2025, 11, 31);
+      let endDate = new Date(2026, 11, 31);
       let timeDiff = endDate.getTime() - this.today.getTime();
       return Math.ceil(timeDiff / (1000 * 3600 * 24));
     },
@@ -1161,6 +1227,125 @@ export default {
     },
     needSaveElo() {
       return this.isGarageDat && ((this.userGarage.eloScore !== this.eloScoreInput) || (this.userGarage.raceQuota !== this.raceQuotaInput) || (this.userGarage.garageSlots !== this.garageSlotsInput) || this.eloSaving);
+    },
+    missedSReady() {
+      return this.showMissedS && Vue.utils.R_CarsReleaseDateLoaded;
+    },
+    // Prizes of the sPrizesListKey class acquired in garageYear
+    sPrizesAcquired() {
+      return this.otherDiffStats.prizes?.[this.sPrizesListKey]?.cars || [];
+    },
+    // Keeps the section (and its class button) visible while cycling to a class with no prizes acquired
+    hasAnyPrizes() {
+      return this.sPrizesListKeys.some(key => this.otherDiffStats.prizes?.[key]?.cars.length > 0);
+    },
+    // Prizes of the sPrizesListKey class acquired in garageYear, plus (with showMissedS) the ones released in
+    // garageYear that aren't in the garage. Missed ones only count until the garage date, later releases weren't
+    // there to be won yet
+    sPrizesList() {
+      const acquired = this.sPrizesAcquired.map(hCar => ({ rid: hCar.rid, date: hCar.date, missed: false }));
+      if (!this.missedSReady) return acquired;
+
+      const year = String(this.garageYear);
+      const garageDate = new Date(this.userGarage.date);
+      const until = isNaN(garageDate) ? null : garageDate.toISOString().slice(0, 10);
+      const owned = new Set((this.userGarage.playerDeck || []).map(hCar => hCar.rid));
+
+      const missed = Vue.all_carsArr
+        .filter(car =>
+          car.prize &&
+          car.class === this.sPrizesListKey &&
+          car.releaseDate &&
+          car.releaseDate.startsWith(year) &&
+          (!until || car.releaseDate <= until) &&
+          !owned.has(car.rid)
+        )
+        .map(car => ({ rid: car.rid, date: car.releaseDate, missed: true }));
+
+      return [...acquired, ...missed].sort((a, b) => new Date(a.date) - new Date(b.date));
+    },
+    sPrizesCounter() {
+      const acquiredCount = this.sPrizesAcquired.length;
+      if (!this.missedSReady) return acquiredCount;
+      return `${acquiredCount}/${this.sPrizesList.length}`;
+    },
+    // otherDiffStats.new as a timeline: cars acquired per month of garageYear, one spline per class.
+    // x is the month index (0 = January). The current year stops at the garage date's month, so the lines
+    // don't drop to 0 for months that didn't happen yet
+    newCarsChartConfig() {
+      const year = this.garageYear;
+      const monthOf = time => {
+        const date = new Date(time);
+        return date.getUTCFullYear() === year ? date.getUTCMonth() : -1;
+      };
+
+      const garageMonth = monthOf(new Date(this.userGarage.date).getTime());
+      const lastMonth = garageMonth >= 0 ? garageMonth : 11;
+
+      const classOrder = ["F", "E", "D", "C", "B", "A", "S"]; // S last, so it's drawn on top
+      const series = classOrder
+        .filter(cls => this.otherDiffStats.new?.[cls]?.cars.length > 0)
+        .map(cls => {
+          const counts = new Array(lastMonth + 1).fill(0);
+          this.otherDiffStats.new[cls].cars.forEach(hCar => {
+            const month = monthOf(new Date(hCar.date).getTime());
+            if (month >= 0 && month <= lastMonth) counts[month]++;
+          });
+          return {
+            name: cls,
+            color: Vue.resolveClass(10, cls, "color"),
+            data: counts
+          };
+        });
+
+      const monthLabel = month => new Date(Date.UTC(year, month, 1)).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
+      const grid = "#444";
+
+      return {
+        chart: {
+          type: "spline",
+          backgroundColor: "transparent",
+          zoomType: null,
+          pinchType: null,
+          spacing: [8, 4, 8, 4]
+        },
+        legend: { enabled: false },
+        xAxis: {
+          min: 0,
+          max: 11,
+          tickInterval: 1,
+          gridLineColor: grid,
+          gridLineWidth: 1,
+          lineColor: grid,
+          labels: { enabled: false },
+          crosshair: { color: "#ffffff22" }
+        },
+        yAxis: {
+          min: 0,
+          gridLineColor: grid,
+          labels: { enabled: false }
+        },
+        tooltip: {
+          shared: true,
+          formatter() {
+            const rows = this.points
+              .filter(point => point.y > 0)
+              .reverse()
+              .map(point => `<span style="color: ${point.color}">●</span> ${point.series.name}: <b>${point.y}</b>`);
+            const total = this.points.reduce((sum, point) => sum + point.y, 0);
+            return `<div>${monthLabel(this.x)}</div>` +
+              (rows.length ? rows.join("<br/>") + (rows.length > 1 ? `<br/>Total: <b>${total}</b>` : "") : "0");
+          }
+        },
+        plotOptions: {
+          series: {
+            lineWidth: 2,
+            marker: { enabled: false, symbol: "circle", radius: 3 },
+            states: { hover: { lineWidthPlus: 1 } }
+          }
+        },
+        series
+      };
     }
   },
   methods: {
@@ -1918,6 +2103,7 @@ export default {
       })
       .then(res => {
         this.alreadyUploaded = true;
+        Vue.utils.giveawayUsers.push(this.user.username);
         // this.getLastest(true);
         // TODO
         this.$store.commit("DEFINE_SNACK", {
@@ -2088,43 +2274,71 @@ export default {
       })
     },
     tileClick(hlItem, key) {
-      // key = "oldestNoUse"
-      // hlItem.filter
-      // itemOfArray = { car: hCar, v: carValue, user: usedTimes }
-      this.orderedKey = key;
-      this.orderedSuffix = hlItem.t[key].sf;
-      this.orderedPrefix = hlItem.t[key].pf;
-      this.orderedSub = hlItem.t[key].sf;
+      this.openRanking(hlItem, key, this.buildRankings(hlItem, [key])[key]);
+    },
+    // Complete ranking (best first, up to 1000) of each groupStats key for the cars of hlItem, in one pass
+    // over the garage. Returns { [key]: [{ car: hCar, v: carValue, used: usedTimes, id }] }
+    buildRankings(hlItem, keys) {
       let newHlItem = {
         filter: hlItem.filter,
-        t: {
-          [key]: []
-        }
+        t: {}
       }
+      keys.map(key => newHlItem.t[key] = []);
       if (hlItem.requirePast) newHlItem.requirePast = true;
 
       this.userGarage.playerDeck.map((hCar, icar) => {
         this.updateHLItem(newHlItem, hCar);
       });
-      newHlItem.t[key].sort((a,b) => {
-        if (key === "lessUseDay") {
-          if (b.v !== a.v) return a.v - b.v;
-          if (b.used !== a.used) return a.used - b.used;
-          return this.carOrder(a,b);
-        } else {
-          if (b.v !== a.v) return b.v - a.v;
-          if (key === "higherRQ") return this.carOrder(a,b);
-          if (b.used !== a.used) return b.used - a.used;
-        }
-      })
-      newHlItem.t[key].splice(1000, this.userGarage.playerDeck.length);
-      
-      newHlItem.t[key].map(x => {
-        x.id = x.car.id;
-      })
+      keys.map(key => {
+        newHlItem.t[key].sort((a,b) => {
+          if (key === "lessUseDay") {
+            if (b.v !== a.v) return a.v - b.v;
+            if (b.used !== a.used) return a.used - b.used;
+            return this.carOrder(a,b);
+          } else {
+            if (b.v !== a.v) return b.v - a.v;
+            if (key === "higherRQ") return this.carOrder(a,b);
+            if (b.used !== a.used) return b.used - a.used;
+          }
+        })
+        newHlItem.t[key].splice(1000, this.userGarage.playerDeck.length);
+
+        newHlItem.t[key].map(x => {
+          x.id = x.car.id;
+        })
+      });
       this.finishProcessPlayerDeckItemArray(newHlItem);
-      this.orderedList = newHlItem.t[key];
+      return newHlItem.t;
+    },
+    openRanking(hlItem, key, list) {
+      // the recap has no tile for its podium keys, take the suffix/prefix from a full groupStats
+      let stat = (hlItem.t && hlItem.t[key]) || new groupStats()[key];
+      this.orderedKey = key;
+      this.orderedSuffix = stat.sf;
+      this.orderedPrefix = stat.pf;
+      this.orderedSub = stat.sf;
+      this.orderedList = list;
       this.orderedDialog = true;
+    },
+    computeRecapPodiums() {
+      let recap = this.userHighlights.find(hl => hl.specialId === "recap");
+      if (!recap) return;
+      let keys = ["mostUseDay", "mostWinDay"];
+      let rankings = this.buildRankings(recap, keys);
+      this.recapPodiums = keys
+        .map(key => ({ key, list: rankings[key] }))
+        .filter(podium => podium.list.length > 0);
+    },
+    // Top 5 in podium order, left to right: 4th, 2nd, 1st, 3rd, 5th
+    podiumPlaces(list) {
+      return [3, 1, 0, 2, 4]
+        .filter(i => list[i])
+        .map(i => ({ rank: i + 1, item: list[i] }));
+    },
+    hlValueText(v) {
+      if (typeof v === 'string') return v;
+      if (v % 1 != 0) return v >= 100 ? Math.round(v) : Math.round(v * 10) / 10;
+      return v;
     },
     carOrder(a,b) {
       if (Vue.all_carsObj[a.car.rid].rq === Vue.all_carsObj[b.car.rid].rq) {
@@ -2168,6 +2382,7 @@ export default {
       this.resetOtherDiffStats();
       this.userGarageByDate = {};
       this.userGaragePast = {};
+      this.recapPodiums = [];
     },
     fixDate(date) {
       if (!date) return date;
@@ -2304,6 +2519,7 @@ export default {
           this.finishProcessPlayerDeckItem(hlItem);
         }
       });
+      this.computeRecapPodiums();
 
 
       // { // old
@@ -2327,7 +2543,7 @@ export default {
         missingCars: 0,
         greatestDay: {},
         greatestDayFinal: null,
-        S_prizes: new pastRarityItem(),
+        prizes: Object.fromEntries(this.sPrizesListKeys.map(key => [key, new pastRarityItem()])),
         tags: {},
         maxed: {
           S: new pastRarityItem(),
@@ -2358,10 +2574,6 @@ export default {
           // this.otherDiffStats.tags[tag].ridList = [];
         }
       })
-      
-      // "German Powerhaus": new pastRarityItem(true),
-      // "French Riviera": new pastRarityItem(true),
-      // "Asia-Pacific Revival": new pastRarityItem(true)
 
     },
     transformNewGarageToDateObj() {
@@ -2398,9 +2610,9 @@ export default {
         this.otherDiffStats.greatestDay[day].cars.push(hCar);
       }
 
-      if (C.prize && CLA === "S") {
-        this.otherDiffStats.S_prizes.v++;
-        this.otherDiffStats.S_prizes.cars.push(hCar);
+      if (C.prize && this.otherDiffStats.prizes[CLA]) {
+        this.otherDiffStats.prizes[CLA].v++;
+        this.otherDiffStats.prizes[CLA].cars.push(hCar);
       }
 
       C.tags.map(tag => {
@@ -2419,6 +2631,14 @@ export default {
         }
       })
     },
+    toggleMissedS(value) {
+      this.showMissedS = value;
+      if (value) Vue.carsCompile("R_CarsReleaseDate");
+    },
+    cyclePrizesListKey() {
+      const keys = this.sPrizesListKeys;
+      this.sPrizesListKey = keys[(keys.indexOf(this.sPrizesListKey) + 1) % keys.length];
+    },
     finishRecap() {
       let greatest = 0;
       let greatestDay = null;
@@ -2436,8 +2656,10 @@ export default {
         });
       };
 
-      this.otherDiffStats.S_prizes.cars.sort((a,b) => {
-        return new Date(a.date) - new Date(b.date);
+      Object.values(this.otherDiffStats.prizes).map(item => {
+        item.cars.sort((a,b) => {
+          return new Date(a.date) - new Date(b.date);
+        });
       });
 
       Object.keys(this.otherDiffStats.tags).map(tag => {
@@ -2672,6 +2894,8 @@ export default {
 }
 .BaseMyGarage_RarityStatsName {
   font-size: 15px;
+  color: var(--podium);
+  margin-top: 5px;
 }
 .BaseMyGarage_FilterBox .BaseFilterDescription_Layout {
   display: flex;
@@ -2906,6 +3130,170 @@ export default {
 .BaseMyGarage_RarityStatsButton:hover {
   background-color: rgba(255, 255, 255, 0.06);
 }
+.BaseMyGarage_PastGarage_PodiumLayout {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+  margin-bottom: 40px;
+}
+.D_Button.BaseMyGarage_Podium {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 0 10px;
+  border-radius: 6px;
+}
+.D_Button.BaseMyGarage_Podium:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.BaseMyGarage_PodiumPlaces {
+  display: flex;
+  align-items: center;
+  gap: 0px;
+}
+.BaseMyGarage_PodiumPlace {
+  --podium: #888888;
+  --stepHeight: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  /* width: 72px; */
+}
+.BaseMyGarage_PodiumPlace1 {
+  --podium: rgb(255, 213, 74);
+  --stepHeight: 70px;
+  z-index: 5;
+}
+.BaseMyGarage_PodiumPlace2 {
+  --podium: rgb(201, 206, 214);
+  transform: translateX(5px);
+  z-index: 4;
+}
+.BaseMyGarage_PodiumPlace3 {
+  --podium: rgb(208, 138, 78);
+  transform: translateX(-5px);
+  z-index: 3;
+}
+.BaseMyGarage_PodiumPlace4 {
+  transform: translateX(10px);
+}
+.BaseMyGarage_PodiumPlace5 {
+  transform: translateX(-10px);
+}
+.BaseMyGarage_PodiumValue {
+  margin-top: 4px;
+  font-size: 15px;
+}
+.BaseMyGarage_PodiumStep {
+  width: 100%;
+  height: var(--stepHeight);
+  margin-top: 4px;
+  background-color: rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-top: 3px solid var(--podium);
+  position: relative;
+  border-bottom-right-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+.BaseMyGarage_PodiumStepValue {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  box-sizing: border-box;
+  font-size: 20px;
+  color: var(--podium);
+}
+.BaseMyGarage_PodiumPlace1 .BaseMyGarage_PodiumStepValue {
+  font-size: 26px;
+  background-color: unset;
+}
+.BaseMyGarage_PodiumPlace1 .BaseMyGarage_PodiumStep {
+  background-color: #514b36;
+}
+.BaseMyGarage_PodiumPlace2 .BaseMyGarage_PodiumStep {
+  background-color: #494a4b;
+  --stepHeight: 48px;
+}
+.BaseMyGarage_PodiumPlace3 .BaseMyGarage_PodiumStep {
+  background-color: #4a4037;
+  --stepHeight: 48px;
+}
+.BaseMyGarage_PodiumStepValue .BaseIconSvg_Layout {
+  position: absolute;
+  top: 10%;
+  right: 0;
+  width: 80px;
+  height: 80%;
+}
+.BaseMyGarage_PodiumStepValue .BaseIconSvg_Layout:first-child {
+  transform: scaleX(-1);
+  right: unset;
+  left: 0;
+}
+.BaseMyGarage_PodiumStepValue .BaseIconSvg_Layout path {
+  fill: currentColor;
+  opacity: 0.3;
+}
+.BaseMyGarage_RankBack {
+  font-size: 70px;
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  height: 40px;
+  color: var(--podium);
+}
+
+.BaseMyGarage_PastGarage_PodiumLayout .BaseMyGarage_GalleryCard .Row_DialogCardCard2 {
+  --width: 150px !important;
+  --height: 92px !important;
+  --card-font-size: 7px;
+  --card-g-height: 111px;
+  --card-g-heightraw: 111;
+  border-radius: 5px;
+  margin: 0;
+}
+.BaseMyGarage_PastGarage_PodiumLayout .BaseMyGarage_PodiumPlace1 .BaseMyGarage_GalleryCard .Row_DialogCardCard2 {
+  --width: 180px !important;
+  --height: 111px !important;
+  --card-font-size: 9px;
+}
+.BaseMyGarage_PastGarage_PodiumLayout .BaseMyGarage_PodiumPlace4 .BaseMyGarage_GalleryCard .Row_DialogCardCard2,
+.BaseMyGarage_PastGarage_PodiumLayout .BaseMyGarage_PodiumPlace5 .BaseMyGarage_GalleryCard .Row_DialogCardCard2 {
+  --width: 120px !important;
+  --height: 74px !important;
+  --card-font-size: 6px;
+}
+.BaseMyGarage_RankShadowLeft,
+.BaseMyGarage_RankShadowRight {
+  position: absolute;
+  top: 33%;
+  right: -9px;
+  width: 10px;
+  height: 58%;
+  background: linear-gradient(to right, #0005, #0000);
+}
+.BaseMyGarage_RankShadowRight {
+  background: linear-gradient(to left, #0005, #0000);
+  right: unset;
+  left: -9px;
+}
+.BaseMyGarage_PodiumPlace1 .BaseMyGarage_RankShadowLeft,
+.BaseMyGarage_PodiumPlace1 .BaseMyGarage_RankShadowRight {
+  height: 65%;
+  top: 27%;
+}
+.BaseMyGarage_PodiumPlace4 .BaseMyGarage_PodiumStepValue,
+.BaseMyGarage_PodiumPlace5 .BaseMyGarage_PodiumStepValue {
+  font-size: 16px;
+}
+.BaseMyGarage_PastGarage_PodiumLayout + .BaseMyGarage_RarityStatsBoxCars .BaseMyGarage_RarityStatsItem {
+  min-width: 210px;
+}
 
 
 .Main_BodyPrint.BaseMyGarage_Layout {
@@ -2975,10 +3363,37 @@ export default {
   margin-top: 30px;
   margin-bottom: 15px;
 }
+.BaseMyGarage_PastSubBox {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  align-items: center;
+  margin-top: 30px;
+  margin-bottom: 15px;
+}
+.BaseMyGarage_PastSubMid {
+  flex-grow: 1;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.BaseMyGarage_PastSubLeft {
+  min-width: 92px;
+}
+/* .BaseMyGarage_PastSubMid:not(:last-child) {
+  padding-left: 92px;
+} */
+.BaseMyGarage_PastSubLeft .BaseMyGarage_PastRarityName {
+  padding: 2px 5px;
+  font-size: 20px;
+}
 .BaseMyGarage_PastRarityBox {
   display: flex;
   justify-content: center;
   gap: 18px;
+}
+.BaseMyGarage_NewCarsChart {
+  height: 180px;
+  margin-bottom: 15px;
 }
 .BaseMyGarage_PastRarityValue {
   font-size: 16px;
@@ -3021,6 +3436,12 @@ export default {
   flex-wrap: wrap;
   justify-content: center;
   margin-bottom: 30px;
+}
+.BaseMyGarage_PastMissed {
+  opacity: 0.3;
+}
+.BaseMyGarage_PastMissed .BaseCardMini_Float {
+  color: grey;
 }
 .BaseMyGarage_PastGarageStats:last-child {
   padding-bottom: 60px;

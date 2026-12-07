@@ -1,5 +1,5 @@
 <template>
-  <button :style="`--size: ${size}px`" class="D_Button BaseItem_Layout" @click="itemClick()">
+  <button :style="`--size: ${size}px`" class="D_Button BaseItem_Layout" @click.stop="itemClick()">
     <img
       :src="imgUrl"
       :key="item[0]"

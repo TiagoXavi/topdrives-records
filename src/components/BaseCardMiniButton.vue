@@ -1,6 +1,7 @@
 <template functional>
   <button
     class="D_Button D_ButtonDark D_ButtonDark2 BaseCardMiniButton_B"
+    :class="[data.staticClass, data.class]"
     @click="listeners.click()">
     <BaseCardMini
       :car="props.car"

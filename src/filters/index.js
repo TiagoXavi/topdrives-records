@@ -162,6 +162,7 @@ const utils = Vue.observable({
     R_MedalsLoaded: false,
     R_MedalsNicheLoaded: false,
     R_MedalsOldLoaded: false,
+    R_CarsReleaseDateLoaded: false,
     d_: {
       downloadCount: 0,
       statsCount: 0
@@ -1926,6 +1927,22 @@ export default {
               }
             });
             utils.R_MedalsOldLoaded = true;
+          }
+
+          if (type === "R_CarsReleaseDate") {
+            if (utils.R_CarsReleaseDateLoaded) return;
+            let obj = await import('../compilations/R_CarsReleaseDate.json');
+
+            // { "YYYY-MM-DD": [rn, ...] }: the day each car was released, unreleased prizes are not listed
+            Object.keys(obj.default).map(date => {
+              obj.default[date].map(rn => {
+                let rid = rn_to_rid[rn];
+                if (Vue.all_carsObj[rid]) {
+                  Vue.set(Vue.all_carsObj[rid], "releaseDate", date);
+                }
+              });
+            });
+            utils.R_CarsReleaseDateLoaded = true;
           }
         };
         // R_Medals.json stores every track as its rn_to_track index (it is a lot

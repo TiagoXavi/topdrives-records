@@ -48,12 +48,12 @@
         <div class="BaseTopMenuUserDialog_FooterBox">
           
           <div class="BaseTopMenuUserDialog_FooterRight Main_OptionsFooterButtons">
-            <button v-if="($store.state.userLoaded || user) && (!user?.tier)" class="D_Button BaseBlackFridayButton_Box" @click="openBlackFriday()">
+            <!-- <button v-if="($store.state.userLoaded || user) && (!user?.tier)" class="D_Button BaseBlackFridayButton_Box" @click="openBlackFriday()">
               <div class="BaseBlackFridayButton_BlackLogo">
                 <div class="BaseBlackFridayButton_BlackText">BLACK</div>
                 <div class="BaseBlackFridayButton_BlackText">FRIDAY</div>
               </div>
-            </button>
+            </button> -->
             <BaseLanguageButton @openLanguage="$emit('openLanguage')" />
             <button
               class="D_Button Main_OptionsButton Main_OptionsButton42"

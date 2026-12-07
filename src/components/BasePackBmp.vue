@@ -1,5 +1,5 @@
 <template>
-  <button :style="`--size: ${size}px`" class="D_Button BasePackBmp_Layout" @click="itemClick()">
+  <button :style="`--size: ${size}px`" class="D_Button BasePackBmp_Layout" @click.stop="itemClick()">
     <BasePackSvg
       v-if="packResolved.uuid && !uuidAsImage"
       class="BasePackBmp_Svg"
@@ -14,7 +14,6 @@
       loading="lazy"
       onerror="this.onerror=null; this.src='/h_packs/default.png'; this.classList.add('BasePackBmp_Error');" 
     >
-    <div v-if="packResolved.qty > 1" class="BasePackBmp_Qty">x{{ packResolved.qty }}</div>
   </button>
 </template>
 
@@ -95,15 +94,6 @@ export default {
 }
 .BasePackBmp_Error {
 
-}
-.BasePackBmp_Qty {
-  position: absolute;
-  top: 5%;
-  right: 5%;
-  background-color: rgba(255, 255, 255, 0.9);
-  color: #000000;
-  padding: 2px 5px;
-  border-radius: 3px;
 }
 .BasePackBmp_Svg {
   height: var(--size);

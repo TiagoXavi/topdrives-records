@@ -117,7 +117,7 @@
       :lazy="true"
       max-width="420px"
       min-width="240px"
-      zindex="102"
+      zindex="120"
       @close="loginDialog = false;">
       <div style="Main_DialogLoginWrap">
         <MainLogin :wrap="true" @success="loginDialog = false;" @close="loginDialog = false;" />
@@ -129,7 +129,7 @@
       :lazy="true"
       max-width="250px"
       min-width="240px"
-      zindex="102"
+      zindex="120"
       @close="brakeDialog = false;">
       <div style="App_DialogCustom">
         <div class="Main_DialogTitle">{{ $t("c_brake") }}</div>
@@ -162,7 +162,7 @@
       :lazy="true"
       max-width="350px"
       min-width="240px"
-      zindex="102"
+      zindex="120"
       @close="olaDialog = false;">
       <div style="App_DialogCustom">
         <div class="Main_DialogTitle">Off-the-Line Acceleration</div>
@@ -208,7 +208,7 @@
       :lazy="true"
       max-width="250px"
       min-width="240px"
-      zindex="102"
+      zindex="120"
       @close="hillDialog = false;">
       <div style="App_DialogCustom">
         <div class="Main_DialogTitle">Hill Climb Bonus</div>
@@ -222,7 +222,7 @@
       :disableScroll="true"
       max-width="450px"
       min-width="240px"
-      zindex="102"
+      zindex="120"
       @close="inventoryItemDetailDialog = false;">
       <div v-if="inventoryItemDetailItem" style="App_DialogCustom">
         <div class="Main_DialogInventoryHeader">
@@ -242,7 +242,7 @@
       :disableScroll="true"
       max-width="450px"
       min-width="240px"
-      zindex="102"
+      zindex="120"
       @close="packDetailDialog = false;">
       <BasePackDetail v-if="packDetailPack" :pack="packDetailPack" />
     </BaseDialog>
