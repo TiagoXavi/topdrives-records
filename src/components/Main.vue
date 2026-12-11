@@ -977,6 +977,29 @@
           </div>
         </BaseExpandDiv>
 
+        <BaseExpandDiv :active="cgDashAvoidCars.length > 0 && Vue.garageObj.loaded && cgDashUseMyGarage">
+          <div class="BaseCarList_SpecificCar" style="padding-top: 15px;">
+            <div class="Cg_DashUpgradesTitle">{{ $t("m_avoidedCars") }}</div>
+            <div class="BaseCarList_CarsList">
+              <template v-for="rid in cgDashAvoidCars">
+                <button
+                  v-if="Vue.all_carsObj[rid]"
+                  :key="rid"
+                  class="D_Button D_ButtonDark D_ButtonDark2 BaseCarList_CarButton"
+                  @click="cgDashAvoidCarClick(rid)">
+                  <BaseCardMini :car="Vue.all_carsObj[rid]" />
+                </button>
+              </template>
+              <button
+                class="D_Button D_ButtonDark D_ButtonDarkTransparent BaseCarList_CarButton"
+                style="align-self: center;"
+                @click="cgDashClearAvoidCars()">
+                {{ $t("m_clear") }}
+              </button>
+            </div>
+          </div>
+        </BaseExpandDiv>
+
         <div class="Cg_DashReloadHeader D_Center2" style="margin-top: 15px;">
           <button
             :disabled="cgDashLoaded"
@@ -4062,6 +4085,7 @@ export default {
       cgDashLoaded: false,
       cgDashListGarageUpgrade: Vue.garageListUpgraded,
       cgDashRetainCars: false,
+      cgDashAvoidCars: [], // rids the dashboard solvers act as if they are not in the garage
       cgReloadIndex: -1,
       cgCats: {},
       cgCatsLastSave: null,
@@ -4775,6 +4799,10 @@ export default {
       cgDashUseMyGarage = JSON.parse(cgDashUseMyGarage);
       this.cgDashUseMyGarage = cgDashUseMyGarage;
     }
+    try {
+      let cgDashAvoidCars = JSON.parse(window.localStorage.getItem("cgDashAvoidCars"));
+      if (Array.isArray(cgDashAvoidCars)) this.cgDashAvoidCars = cgDashAvoidCars;
+    } catch (e) {}
     
 
     
@@ -9841,7 +9869,6 @@ export default {
           this.cgResolveBestSolution(_r, round, useGarage, iround);
           _r.hasBestSolution = _r.bestSolution.some(car => car && car.rid);
           _r.solutions = this.cgResolveSolutions(_r, round, useGarage, iround);
-
         }
 
         this.cgResolveRqSums(_r);
@@ -9903,7 +9930,7 @@ export default {
             if (usedRids[car.rid] === undefined || useGarage) {
               if (useGarage) {
                 
-                if (Vue.garageByRid[car.rid] && Vue.garageByRid[car.rid].some(x => usedHids[x.cardRecordId] === undefined && this.isBetterTune(x, car, iround, irace))) {
+                if ((this.cgGarageCars(car.rid) || []).some(x => usedHids[x.cardRecordId] === undefined && this.isBetterTune(x, car, iround, irace))) {
                   _r.bestSolution[irace] = {
                     rid: car.rid,
                     tune: this.lastIsbetterFinalTune,
@@ -10009,6 +10036,13 @@ export default {
         }
       }
 
+      // the steps above only look for 5 wins. When they can't fill every race within the rq limit,
+      // search again accepting lost races: a round is won by points, not by wins
+      if (!_r.bestSolution.every(car => car && car.rid) || (round.rqLimit && this.cgSumRQ(_r.bestSolution) > round.rqLimit)) {
+        let lossSolution = this.cgResolveLossSolution(round, useGarage);
+        if (lossSolution) _r.bestSolution = lossSolution;
+      }
+
       _r.bestSolution = _r.bestSolution.map(solution => {
         if (!solution || !solution.rid) return {};
         // if (solution.customData) return solution; // done already
@@ -10030,6 +10064,130 @@ export default {
         });
       }
     },
+    // Exact search for a winning hand that may lose races. A round is won with 250+ points: a win is worth
+    // 50 to 250 and a loss -50 to -250 (a draw 0), so strong wins can carry a lost race
+    // (e.g. wins of 250 + 159 + 106 + 50 = 565 still win after the worst loss, -250).
+    // A race can take: a car that wins it, a listed loss/draw, or any other garage card allowed in the
+    // round (a "filler"), counted as the worst loss since its result is unknown.
+    // Prefers the fewest lost races, then the most points, then the lowest rq. Returns null when nothing wins.
+    cgResolveLossSolution(round, useGarage) {
+      const ROUND_POINTS = 250;
+      const WORST_LOSS = -250;
+      const MAX_NODES = 200000;
+      if (round.races.some(race => !race.rid || !race.track)) return null;
+      let n = round.races.length;
+      let rqLimit = round.rqLimit || Infinity;
+
+      // garage cards allowed in this round, lowest rq first. Only a few are needed: one per lost race,
+      // skipping the ones already racing
+      let fillers = [];
+      let filterDialog = this.$refs.mainFilterDialog;
+      if (useGarage && filterDialog) {
+        Object.keys(Vue.garageByRid).map(rid => {
+          let car = Vue.all_carsObj[rid];
+          let garageCars = this.cgGarageCars(rid);
+          if (!car || !garageCars) return;
+          if (round.filter && !filterDialog.checkMatchFilter(car, undefined, round.filter)) return;
+          garageCars.map(x => {
+            fillers.push({ rid, tune: (x.tun || x.tunZ), cardRecordId: x.cardRecordId, dup: x.cardRecordId, rq: car.rq, points: WORST_LOSS, filler: true });
+          });
+        });
+        fillers.sort((a,b) => a.rq - b.rq || a.rid.localeCompare(b.rid));
+        fillers = fillers.slice(0, n * 2);
+      }
+
+      // wins first (most points first), then listed losses, then the filler placeholder
+      let options = round.races.map(race => {
+        let list = this.cgLossCandidates(race, useGarage);
+        if (fillers.length) list.push({ filler: true, points: WORST_LOSS, rq: fillers[0].rq });
+        return list;
+      });
+      if (options.some(list => list.length === 0)) return null;
+
+      // suffix bounds for pruning
+      let sufPoints = new Array(n + 1).fill(0);
+      let sufRq = new Array(n + 1).fill(0);
+      for (let i = n - 1; i >= 0; i--) {
+        sufPoints[i] = sufPoints[i+1] + options[i].reduce((m,c) => Math.max(m, c.points), -Infinity);
+        sufRq[i] = sufRq[i+1] + options[i].reduce((m,c) => Math.min(m, c.rq), Infinity);
+      }
+
+      let best = null;
+      let isBetter = (a, b) => {
+        if (!b) return true;
+        if (a.losses !== b.losses) return a.losses < b.losses;
+        if (a.points !== b.points) return a.points > b.points;
+        return a.rq < b.rq;
+      };
+      let pick = new Array(n).fill(null);
+      let usedDup = {};
+      let nodes = 0;
+
+      // rq counts each filler at the lowest filler rq; the real fillers are only chosen at the end
+      let dfs = (i, points, rq, losses) => {
+        if (nodes++ > MAX_NODES) return;
+        if (points + sufPoints[i] < ROUND_POINTS) return;
+        if (rq + sufRq[i] > rqLimit) return;
+        if (best && (losses > best.losses || (losses === best.losses && points + sufPoints[i] < best.points))) return;
+
+        if (i === n) {
+          let cars = pick.slice();
+          let realRq = rq;
+          let k = 0;
+          for (let irace = 0; irace < n; irace++) {
+            if (!cars[irace].filler) continue;
+            while (k < fillers.length && usedDup[fillers[k].dup]) k++;
+            if (k === fillers.length) return;
+            realRq += fillers[k].rq - fillers[0].rq;
+            cars[irace] = fillers[k++];
+          }
+          if (realRq > rqLimit) return;
+          let cand = { cars, points, rq: realRq, losses };
+          if (isBetter(cand, best)) best = cand;
+          return;
+        }
+
+        let list = options[i];
+        for (let k = 0; k < list.length; k++) {
+          let c = list[k];
+          if (!c.filler && usedDup[c.dup]) continue;
+          if (!c.filler) usedDup[c.dup] = true;
+          pick[i] = c;
+          dfs(i + 1, points + c.points, rq + c.rq, losses + (c.points > 0 ? 0 : 1));
+          if (!c.filler) delete usedDup[c.dup];
+        }
+        pick[i] = null;
+      };
+      dfs(0, 0, 0, 0);
+
+      if (!best) return null;
+      return best.cars.map(c => {
+        let car = { rid: c.rid, tune: c.tune, selectedTune: c.tune, points: c.points };
+        if (c.cardRecordId) car.cardRecordId = c.cardRecordId;
+        if (c.points <= 0) car.isLoss = true;
+        if (c.filler) car.isLossWorstCase = true;
+        return car;
+      });
+    },
+    // the cars that can be placed in a race with a listed result: one entry per garage card (per rid
+    // without garage), keeping the best result it reaches. points <= 0 are listed losses or draws
+    cgLossCandidates(race, useGarage) {
+      let byDup = {};
+      race.cars.map(car => {
+        if (!car || !car.rid || !Vue.all_carsObj[car.rid] || typeof car.points !== "number") return;
+        let entries = [{ rid: car.rid, tune: car.tune, dup: car.rid }];
+        if (useGarage) {
+          entries = (this.cgGarageCars(car.rid) || []).filter(x => this.isBetterTune(x, car)).map(x => {
+            return { rid: car.rid, tune: (x.tun || x.tunZ), cardRecordId: x.cardRecordId, dup: x.cardRecordId };
+          });
+        }
+        entries.map(entry => {
+          if (byDup[entry.dup] && byDup[entry.dup].points >= car.points) return;
+          byDup[entry.dup] = { ...entry, points: car.points, rq: Vue.all_carsObj[car.rid].rq };
+        });
+      });
+      return Object.values(byDup).sort((a,b) => b.points - a.points || a.rq - b.rq);
+    },
     cgDashRetainRun(obj, useGarage) {
       if (!obj || !obj.rounds || obj.rounds.length < 2) return;
 
@@ -10038,6 +10196,9 @@ export default {
       obj.rounds.map((_r, ri) => {
         if (!_r || !_r.bestSolution || !_r.solutions) return;
         if (!_r.bestSolution.every(car => car && car.rid)) return;
+        // swapping cars never checks points: fine when every race is a win, but a hand with a lost
+        // race only wins with the points of its current wins
+        if (_r.bestSolution.some(car => car.isLoss)) return;
         idxs.push(ri);
       });
       if (idxs.length < 2) return;
@@ -10304,15 +10465,16 @@ export default {
 
       LIST.find(c => {
         if (!c || !c.rid) return false;
-        if (useGarage && !Vue.garageByRid[c.rid]) return false;
+        if (useGarage && !this.cgGarageCars(c.rid)) return false;
         if ((foundNotInUse || notInUseOnly) && foundInUse) return true; // end loop
         if (c.points < 1) return false;
         if (rqSum - currentRQ + Vue.all_carsObj[c.rid].rq > round.rqLimit) return false;
 
-        let mirrors = [{ rid: c.rid, tune: c.tune, usedIn: usedRids[c.rid] }];
+        // a mirror can become the race's solution (foundNotInUse), so it carries the points
+        let mirrors = [{ rid: c.rid, tune: c.tune, selectedTune: c.tune, points: c.points, usedIn: usedRids[c.rid] }];
         if (useGarage) {
-          mirrors = (Vue.garageByRid[c.rid] || []).filter(x => this.isBetterTune(x, c)).map(x => {
-            return { rid: c.rid, tune: (x.tun || x.tunZ), cardRecordId: x.cardRecordId, usedIn: usedHids[x.cardRecordId] };
+          mirrors = (this.cgGarageCars(c.rid) || []).filter(x => this.isBetterTune(x, c)).map(x => {
+            return { rid: c.rid, tune: (x.tun || x.tunZ), cardRecordId: x.cardRecordId, points: c.points, usedIn: usedHids[x.cardRecordId] };
           });
         }
 
@@ -10332,7 +10494,7 @@ export default {
 
               let mirrors_2 = [{ rid: c2.rid, tune: c2.tune, usedIn: usedRids[c2.rid], sameRid: c2.rid === c.rid }];
               if (useGarage) {
-                mirrors_2 = (Vue.garageByRid[c2.rid] || []).filter(x => this.isBetterTune(x, c2)).map(x => {
+                mirrors_2 = (this.cgGarageCars(c2.rid) || []).filter(x => this.isBetterTune(x, c2)).map(x => {
                   return { rid: c2.rid, tune: (x.tun || x.tunZ), cardRecordId: x.cardRecordId, usedIn: usedHids[x.cardRecordId], sameRid: x.cardRecordId === mirror.cardRecordId };
                 });
               }
@@ -10351,7 +10513,7 @@ export default {
             });
             if (substituteOfGiver) {
               foundInUse = c;
-              if (useGarage) foundInUseGarageCar = Vue.garageByRid[c.rid].find(x => x.cardRecordId === mirror.cardRecordId); 
+              if (useGarage) foundInUseGarageCar = this.cgGarageCars(c.rid).find(x => x.cardRecordId === mirror.cardRecordId);
             }
           }
         });
@@ -10460,9 +10622,10 @@ export default {
 
 
         rids.map(rid => {
-          if (!Vue.garageByRid[rid]) return;
+          let garageCars = this.cgGarageCars(rid);
+          if (!garageCars) return;
 
-          Vue.garageByRid[rid].map(garageCar => {
+          garageCars.map(garageCar => {
             if (_r.bestSolution[irace] && _r.bestSolution[irace].cardRecordId === garageCar.cardRecordId) return;
             let car = race.cars.find(x => x.rid === rid);
             if (!car) return;
@@ -10528,7 +10691,7 @@ export default {
 
         race.cars.map(car => {
           if (car.points > 0) {
-            if (!Vue.garageByRid[car.rid]) return;
+            if (!this.cgGarageCars(car.rid)) return;
             // find a car in garage that can be upgraded to this tune
 
             
@@ -10729,8 +10892,9 @@ export default {
         state._g_car.showMove = false;
         state._g_car.showDelete = true;
         state._g_car.showTunes = false;
+        state._g_car.showAvoid = vm.cgDashUseMyGarage && Vue.garageObj.loaded;
         state._g_car.externalController = true;
-        state._g_car.close = () => {  
+        state._g_car.close = () => {
           this.T_S.$patch((state) => {
             state._g_car.dialog = false;
           })
@@ -10742,6 +10906,12 @@ export default {
             state._g_car.dialog = false;
           });
           vm.cgDashSolutionClick(null, iround, index);
+        };
+        state._g_car.avoid = () => {
+          this.T_S.$patch((state) => {
+            state._g_car.dialog = false;
+          });
+          vm.cgDashAvoidCar(car.rid, iround);
         };
       })
       this.$nextTick().then(() => {
@@ -10758,6 +10928,67 @@ export default {
       // this.tuneDialogTuneLose = [];
       // this.cgDashSolutionsDialogRound = iround;
       // Vue.carsCompile("R_Medals");
+    },
+    // the garage copies of a car the dashboard solvers may use. An avoided car has none,
+    // so every solver acts as if it is not in the garage
+    cgGarageCars(rid) {
+      if (this.cgDashAvoidCars.includes(rid)) return undefined;
+      return Vue.garageByRid[rid];
+    },
+    cgDashAvoidCar(rid, iround) {
+      if (!this.cgDashAvoidCars.includes(rid)) this.cgDashAvoidCars.push(rid);
+      this.cgDashSaveAvoidCars();
+      this.cgReloadIndex = iround;
+      this.$store.commit("DEFINE_SNACK", {
+        active: true,
+        correct: true,
+        text: this.$t("m_addedToAvoid"),
+        type: "success",
+        time: 2000
+      });
+    },
+    cgDashAvoidCarClick(rid) {
+      // shows the avoided car, its trash button takes it out of the list
+      let vm = this;
+      this.T_S.$patch((state) => {
+        state._g_car.car = Vue.all_carsObj[rid];
+        state._g_car.tuneDialogCarIndex = 0;
+        state._g_car.carDetailsList = [];
+        state._g_car.showMove = false;
+        state._g_car.showDelete = true;
+        state._g_car.showTunes = false;
+        state._g_car.showAvoid = false;
+        state._g_car.externalController = true;
+        state._g_car.close = () => {
+          this.T_S.$patch((state) => {
+            state._g_car.dialog = false;
+          })
+        };
+        state._g_car.changed = () => {};
+        state._g_car.newIndex = () => {};
+        state._g_car.delete = () => {
+          this.T_S.$patch((state) => {
+            state._g_car.dialog = false;
+          });
+          vm.cgDashRemoveAvoidCar(rid);
+        };
+      })
+      this.$nextTick().then(() => {
+        this.T_S._g_car.dialog = true;
+      });
+    },
+    cgDashRemoveAvoidCar(rid) {
+      let index = this.cgDashAvoidCars.indexOf(rid);
+      if (index === -1) return;
+      this.cgDashAvoidCars.splice(index, 1);
+      this.cgDashSaveAvoidCars();
+    },
+    cgDashClearAvoidCars() {
+      this.cgDashAvoidCars.splice(0, this.cgDashAvoidCars.length);
+      this.cgDashSaveAvoidCars();
+    },
+    cgDashSaveAvoidCars() {
+      window.localStorage.setItem("cgDashAvoidCars", JSON.stringify(this.cgDashAvoidCars));
     },
     cgDashViewAllSolutions(iround, irace) {
       this.cgDashSolutionsDialogRound = iround;
@@ -11058,8 +11289,9 @@ export default {
         state._g_car.showMove = false;
         state._g_car.showDelete = true;
         state._g_car.showTunes = true;
+        state._g_car.showAvoid = false;
         state._g_car.externalController = true;
-        state._g_car.close = () => {  
+        state._g_car.close = () => {
           this.T_S.$patch((state) => {
             state._g_car.dialog = false;
           })
@@ -14583,6 +14815,7 @@ export default {
         state._g_car.showMove = false;
         state._g_car.showDelete = true;
         state._g_car.showTunes = true;
+        state._g_car.showAvoid = false;
         state._g_car.externalController = true;
         state._g_car.close = () => {
           this.T_S.$patch((state) => {

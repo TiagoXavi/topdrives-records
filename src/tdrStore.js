@@ -47,11 +47,13 @@ export const tdrStore = defineStore('main', {
       showMove: false,
       showDelete: false,
       showTunes: false,
+      showAvoid: false,
       externalController: false,
       close: () => {},
       changed: () => {},
       newIndex: () => {},
-      delete: () => {}
+      delete: () => {},
+      avoid: () => {}
     },
     _g_cFull: {
       dialog: false,

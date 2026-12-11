@@ -90,12 +90,14 @@
       :showMove="_g_car.showMove"
       :showDelete="_g_car.showDelete"
       :showTunes="_g_car.showTunes"
+      :showAvoid="_g_car.showAvoid"
       :externalController="_g_car.externalController"
       class="App_BaseCarDetailDialog"
       @close="_g_car.close"
       @changed="_g_car.changed"
       @newIndex="_g_car.newIndex"
       @delete="_g_car.delete"
+      @avoid="_g_car.avoid"
     />
 
     <BaseCarDetailFull

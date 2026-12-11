@@ -1250,16 +1250,31 @@ export default {
       const until = isNaN(garageDate) ? null : garageDate.toISOString().slice(0, 10);
       const owned = new Set((this.userGarage.playerDeck || []).map(hCar => hCar.rid));
 
+      const notReleasedYet = [
+        "Lamborghini_Huracan_Sterrato_2022",
+        "Alfa_Romeo_Giulia_Quadrifoglio_Carabinieri_2016",
+        "Volkswagen_Golf_R_20_Years_2023"
+      ];
+
       const missed = Vue.all_carsArr
         .filter(car =>
           car.prize &&
           car.class === this.sPrizesListKey &&
-          car.releaseDate &&
-          car.releaseDate.startsWith(year) &&
-          (!until || car.releaseDate <= until) &&
+          (
+            (
+              car.releaseDate &&
+              car.releaseDate.startsWith(year) &&
+              (!until || car.releaseDate <= until)
+            ) ||
+            (
+              !car.releaseDate &&
+              !notReleasedYet.includes(car.rid) &&
+              Vue.utils.releasedPrizes.includes(Vue.rn_to_rid.indexOf(car.rid))
+            )
+          ) &&
           !owned.has(car.rid)
         )
-        .map(car => ({ rid: car.rid, date: car.releaseDate, missed: true }));
+        .map(car => ({ rid: car.rid, date: car.releaseDate || new Date().toISOString().slice(0, 10), missed: true }));
 
       return [...acquired, ...missed].sort((a, b) => new Date(a.date) - new Date(b.date));
     },

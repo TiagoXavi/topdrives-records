@@ -9,7 +9,7 @@
     min-width="240px"
     @close="$emit('close')">
     <div
-      :class="{ BaseCarDetailDialog_NoHeader: !showMove && !showTunes && !showDelete }"
+      :class="{ BaseCarDetailDialog_NoHeader: !showMove && !showTunes && !showDelete && !showAvoid }"
       class="Main_TuneDialog BaseCarDetailDialog_Layout">
 
       <div v-if="car && car.rid" class="Row_DialogLayout">
@@ -27,7 +27,7 @@
         </div>
 
         <div
-          v-if="showMove || showDelete"
+          v-if="showMove || showDelete || showAvoid"
           class="Row_OrderBox">
           <div class="Row_OrderBoxLayout">
             <button
@@ -50,6 +50,13 @@
               class="D_Button Row_DialogButtonTune Row_DialogButtonClose"
               @click="cogDelete()">
               <i class="ticon-trash Row_ConfigIconTrash" aria-hidden="true"/>
+            </button>
+            <button
+              v-if="showAvoid"
+              :title="$t('m_avoidCar')"
+              class="D_Button Row_DialogButtonTune"
+              @click="$emit('avoid', tuneDialogCarIndex)">
+              <i class="ticon-clock Row_ConfigIconTrash" aria-hidden="true"/>
             </button>
           </div>
         </div>
@@ -163,6 +170,11 @@ export default {
       default: false
     },
     showTunes: {
+      type: Boolean,
+      default: false
+    },
+    // challenges dashboard with My garage: the solvers stop using this car
+    showAvoid: {
       type: Boolean,
       default: false
     },
