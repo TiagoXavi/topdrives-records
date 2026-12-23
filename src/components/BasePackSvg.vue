@@ -178,7 +178,7 @@ export default {
   computed: {
     packUuid() {
       if (!this.uuid) return null;
-      if (!Vue.packs[this.uuid]) debugger;
+      // if (!Vue.packs[this.uuid]) debugger;
       return Vue.packs[this.uuid] || null;
     },
     packColorsResolved() {

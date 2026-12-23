@@ -234,6 +234,10 @@ const routes = [
     component: MainAskNewPassword,
   },
   {
+    path: '/z',
+    redirect: { name: 'Records' } 
+  },
+  {
     path: '*',
     redirect: { name: 'Records' } 
   },

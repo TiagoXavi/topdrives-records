@@ -214,6 +214,56 @@
       </div>
     </div>
     <div class="MainSwagger_Box">
+      <div class="MainSwagger_Title">Backfill session email</div>
+      <div class="MainSwagger_Fields">
+        <BaseText
+          v-model="backfill.writesPerSecond"
+          type="normal"
+          label="Writes per second"
+          class="Space_Bottom"
+          placeholder="1" />
+        <BaseText
+          v-model="backfill.readsPerSecond"
+          type="normal"
+          label="Reads per second (RCU)"
+          class="Space_Bottom"
+          placeholder="1" />
+        <BaseText
+          v-model="backfill.pageLimit"
+          type="normal"
+          label="Page limit"
+          class="Space_Bottom"
+          placeholder="100" />
+      </div>
+      <div class="MainSwagger_Buttons">
+        <button
+          :class="{ D_Button_Loading: backfill.busy }"
+          :disabled="backfill.busy || backfillRunning"
+          class="D_Button D_ButtonDark TTT_Button"
+          @click="startBackfill(false)">Dry run</button>
+        <button
+          :class="{ D_Button_Loading: backfill.busy }"
+          :disabled="backfill.busy || backfillRunning"
+          class="D_Button D_ButtonDark TTT_Button"
+          @click="startBackfill(true)">Start backfill</button>
+        <div class="MainSwagger_ButtonsRight">
+          <button
+            :disabled="backfill.busy"
+            class="D_Button D_ButtonDark TTT_Button"
+            @click="refreshBackfillStatus()">Status</button>
+          <button
+            :disabled="backfill.busy || !backfillRunning"
+            class="D_Button D_ButtonDark TTT_Button"
+            @click="stopBackfill()">Stop</button>
+        </div>
+      </div>
+      <div class="MainSwagger_">Restart-safe: after a dyno restart just run it again.</div>
+      <div class="MainSwagger_">Dry run with missing: 0 → heroku config:set SESSIONS_EMAIL_INDEX=email-index</div>
+      <div class="MainSwagger_Response">
+        {{ backfill.res }}
+      </div>
+    </div>
+    <div class="MainSwagger_Box">
       <div class="MainSwagger_Title">Set user confirmed</div>
       <div class="MainSwagger_Fields">
         <BaseText
@@ -252,7 +302,7 @@
           @click="unloginAll()">Unlogin all</button>
       </div>
       <div class="MainSwagger_Response">
-        {{ userConfirmRes }}
+        {{ unloginAllRes }}
       </div>
     </div>
     <div class="MainSwagger_Box">
@@ -410,6 +460,13 @@ export default {
       trackValueRes: null,
       carsReleasedToAdd: [],
       carsReleasedToAddRes: null,
+      backfill: {
+        writesPerSecond: "1",
+        readsPerSecond: "1",
+        pageLimit: "100",
+        busy: false,
+        res: null
+      },
 
     }
   },
@@ -420,7 +477,14 @@ export default {
   mounted() {
     this.getUser();
   },
-  computed: {},
+  beforeDestroy() {
+    clearInterval(this.backfillPoller);
+  },
+  computed: {
+    backfillRunning() {
+      return !!(this.backfill.res && this.backfill.res.running);
+    }
+  },
   methods: {
     getUser() {
       let vm = this;
@@ -434,6 +498,8 @@ export default {
         if (res.data.username) {
           this.user = res.data;
           this.getConfig();
+          // picks up a backfill already running from an earlier visit
+          this.refreshBackfillStatus(true);
         }
       })
       .catch(error => {
@@ -507,6 +573,8 @@ export default {
         this.setTierRes = res.data;
       })
       .catch(error => {
+        // e.g. "Tier saved, but updating sessions failed: ..."
+        this.setTierRes = (error.response && error.response.data) || null;
         vm.$store.commit("DEFINE_SNACK", { active: true, error: true, text: error, type: "error" });
       })
       .then(() => {
@@ -808,6 +876,58 @@ export default {
       .then(() => {
         vm.loading = false;
       });
+    },
+    // /backfillSessionEmail runs as a background job on the server (about 2h at
+    // 1 write/s); every call answers at once with its status or a message.
+    // `silent` is for the 5s refresh: no busy flag, no snack on failure.
+    backfillSessionEmail(body, silent = false) {
+      let vm = this;
+      if (!silent) vm.backfill.busy = true;
+
+      return axios.post(Vue.preUrl + "/backfillSessionEmail", body)
+      .then(res => {
+        vm.backfill.res = res.data;
+        return true;
+      })
+      .catch(error => {
+        // 400s carry the job status too ("already running", "No backfill running")
+        if (error.response && error.response.data) vm.backfill.res = error.response.data;
+        if (!silent) vm.$store.commit("DEFINE_SNACK", { active: true, error: true, text: error, type: "error" });
+        return false;
+      })
+      .then(ok => {
+        if (!silent) vm.backfill.busy = false;
+        return ok;
+      });
+    },
+    startBackfill(confirm) {
+      this.backfillSessionEmail({
+        confirm: confirm,
+        writesPerSecond: Number(this.backfill.writesPerSecond) || 1,
+        readsPerSecond: Number(this.backfill.readsPerSecond) || 1,
+        pageLimit: Number(this.backfill.pageLimit) || 100
+      }).then(ok => {
+        if (ok) this.refreshBackfillStatus(true);
+      });
+    },
+    stopBackfill() {
+      this.backfillSessionEmail({ stop: true }).then(ok => {
+        if (ok) this.refreshBackfillStatus(true);
+      });
+    },
+    refreshBackfillStatus(silent = false) {
+      return this.backfillSessionEmail({ status: true }, silent).then(ok => {
+        this.pollBackfillWhileRunning(ok);
+      });
+    },
+    pollBackfillWhileRunning(ok) {
+      clearInterval(this.backfillPoller);
+      if (!ok || !this.backfillRunning) return;
+      this.backfillPoller = setInterval(() => {
+        this.backfillSessionEmail({ status: true }, true).then(stillOk => {
+          if (!stillOk || !this.backfillRunning) clearInterval(this.backfillPoller);
+        });
+      }, 5000);
     },
     setCarsReleasedToAdd() {
       let vm = this;

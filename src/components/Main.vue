@@ -7931,6 +7931,9 @@ export default {
           ...Vue.extraTunes
         ]
       }
+      // a custom tune is listed in the dialog too (tuneDialogTunes), so it gets the same win/lose color
+      let forceTune = this.tuneDialogCarConfig && this.tuneDialogCarConfig.forceTune;
+      if (forceTune && !tunes.includes(forceTune)) tunes.push(forceTune);
 
 
       tunes.forEach(tune => {
@@ -9703,7 +9706,7 @@ export default {
         }
         
         let xIndex = x.name.indexOf(":");
-        if (typeof x.romanValue === 'number') {
+        if (typeof x.romanValue === 'number' && x.prefix) {
           let num = this.generateRandom(colors.length-1, x.prefix || "");
           let color;
           if (x.color) this.cgCats[x.prefix].color = x.color;
@@ -13568,12 +13571,24 @@ export default {
     },
     closeCustomTuneDialog() {
       this.customTuneDialogActive = false;
-      if (this.customTuneDialogTune) {
-        // this.$store.commit("START_LOGROCKET", {});
-        Vue.set(this.customTuneDialogCar, "forceTune", this.customTuneDialogTune);
-        this.customTuneDialogCar.selectedTune = this.customTuneDialogTune;
-        this.updateCarLocalStorage();
+      let tune = this.customTuneDialogTune;
+      if (!tune) return;
+      let car = this.customTuneDialogCar;
+      // this.$store.commit("START_LOGROCKET", {});
+      Vue.set(car, "forceTune", tune);
+
+      if (this.mode === "challenges" && this.tuneDialogActive) {
+        // same path as the tune buttons: the race switches to (or clones) the entry with that tune, so the
+        // entry with the current tune keeps it. The clone is made after forceTune is set, so it stays listed
+        if (tune !== car.selectedTune) this.changeTuneCar(car, tune);
+        this.tuneDialogTuneWins = [];
+        this.tuneDialogTuneLose = [];
+        this.cgLoadYouTimesTuneAll(this.tuneDialogRace, this.tuneDialogCarIndex);
+        return;
       }
+
+      car.selectedTune = tune;
+      this.updateCarLocalStorage();
     },
     gestureResolve(e) {
       return;

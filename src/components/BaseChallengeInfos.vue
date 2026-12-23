@@ -301,7 +301,7 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
-  background: linear-gradient(0deg, #24757d, #314254);
+  background: linear-gradient(0deg, #073b41, #314254);
   width: 100%;
   flex-grow: 1;
   border-radius: calc(0.011 * var(--rs));
@@ -476,8 +476,8 @@ export default {
 .BaseChallengeInfos_RewardHeader {
   font-size: calc(0.04 * var(--rs));
   text-align: center;
-  background-color: #1cced0;
-  color: black;
+  background-color: #24757d;
+  color: #6ad8e3;
   font-weight: 700;
   padding: calc(0.004 * var(--rs)) 0;
 }

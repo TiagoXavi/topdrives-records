@@ -82,7 +82,7 @@
                 <BaseCardMini :car="Vue.all_carsObj[car.rid]" :tuneText="car.tune" style="pointer-events: none;" />
                 <!-- <div class="Cg_BankTuneNew">{{ car.tune }}</div> -->
                 <div class="Cg_BankResult Event_BankTime">
-                  <span>{{ car.time | toTimeString }}</span>
+                  <span>{{ car.time | toTimeString(selectedTrack.id) }}</span>
                 </div>
               </button>
             </div>
@@ -113,7 +113,7 @@
                 <BaseCardMini :car="Vue.all_carsObj[car.rid]" :tuneText="car.tune" style="pointer-events: none;" />
                 <!-- <div class="Cg_BankTuneNew">{{ car.tune }}</div> -->
                 <div class="Cg_BankResult Event_BankTime">
-                  <span>{{ car.time | toTimeString }}</span>
+                  <span>{{ car.time | toTimeString(selectedTrack.id) }}</span>
                 </div>
               </button>
             </div>
