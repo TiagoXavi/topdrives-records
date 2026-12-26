@@ -282,6 +282,7 @@ export default {
   m_newTimeline: "New timeline",
   m_uploadMyGarage: "Upload my garage",
   m_updateGarage: "Update garage",
+  m_reupload: "Re-upload",
   m_higherRQ: "Highest RQ",
   m_showPrizeBoard: "Show prize board",
   m_solutionsInPacks: "Solutions in Packs",
@@ -379,6 +380,15 @@ export default {
   m_seekMeta: "Find meta",
   m_tracksSelected: "{count} track selected | {count} tracks selected",
   m_missed: "Missed",
+  m_config: "Config",
+  m_garageEdits: "Edit garage",
+  m_createdCars: "Created cars",
+  m_editedCars: "Edited cars",
+  m_deletedCars: "Deleted cars",
+  m_editCar: "Edit Car",
+  m_undoEdit: "Undo edit",
+  m_clearAll: "Clear all",
+  m_discard: "Discard",
 
 
 
@@ -432,6 +442,8 @@ export default {
   p_trackLoadFailed: "Could not load track: {error}",
   p_olaDialogSub: "A factor value between 0 and 100. The higher, the better launch/initial speed.",
   p_hillDialogSub: "The higher value, the easier for the car to climb hills.",
+  p_garageEditsUnsaved: "{count} change not saved yet. | {count} changes not saved yet.",
+  p_garageEditsAfterUpload: "Your garage has {count} edits made over the previous upload. Clear them?",
   
   g_joinDiscord: "Join the TDR Discord server to talk about improvement of your template or why your template has been declined.",
   g_rule0: "Your template should have a context for cars that make sense. Like same tag, same country, same tires, same brand, same rarity... Or any context like Hutch does as requirements for events/challenges.",

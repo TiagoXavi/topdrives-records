@@ -9,7 +9,7 @@
     min-width="240px"
     @close="$emit('close')">
     <div
-      :class="{ BaseCarDetailDialog_NoHeader: !showMove && !showTunes && !showDelete && !showAvoid }"
+      :class="{ BaseCarDetailDialog_NoHeader: !showMove && !showTunes && !showDelete && !showAvoid && !showRevert }"
       class="Main_TuneDialog BaseCarDetailDialog_Layout">
 
       <div v-if="car && car.rid" class="Row_DialogLayout">
@@ -27,7 +27,7 @@
         </div>
 
         <div
-          v-if="showMove || showDelete || showAvoid"
+          v-if="showMove || showDelete || showAvoid || showRevert"
           class="Row_OrderBox">
           <div class="Row_OrderBoxLayout">
             <button
@@ -57,6 +57,13 @@
               class="D_Button Row_DialogButtonTune"
               @click="$emit('avoid', tuneDialogCarIndex)">
               <i class="ticon-clock Row_ConfigIconTrash" aria-hidden="true"/>
+            </button>
+            <button
+              v-if="showRevert"
+              :title="$t('m_undoEdit')"
+              class="D_Button Row_DialogButtonTune"
+              @click="$emit('revert', tuneDialogCarIndex)">
+              <i class="ticon-refresh Row_ConfigIconTrash" aria-hidden="true"/>
             </button>
           </div>
         </div>
@@ -175,6 +182,11 @@ export default {
     },
     // challenges dashboard with My garage: the solvers stop using this car
     showAvoid: {
+      type: Boolean,
+      default: false
+    },
+    // a garage car with an edit: back as uploaded
+    showRevert: {
       type: Boolean,
       default: false
     },

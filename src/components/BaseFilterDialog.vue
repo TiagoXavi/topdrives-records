@@ -1399,6 +1399,8 @@ export default {
   watch: {
     active: function() {
       if (this.active) {
+        // My garage changed with this picker: the list again, not the one kept in memory
+        if (this.syncMyGarage()) this.memoryFilter = null;
         this.openDialogSearch();
         if (this.filterOnly) {
           window.addEventListener('keyup', this.handleKeyUp);
@@ -2752,7 +2754,8 @@ export default {
         let tune = hCar.tun || hCar.tunZ;
         if (!tunes.includes(tune)) tunes.push(tune);
       })
-      if (tunes.filter(x => x !== "000").length > 0) {
+      // the garage editor lists every copy, a 000 one too
+      if (!this.config.garageEdit && tunes.filter(x => x !== "000").length > 0) {
         tunes = tunes.filter(x => x !== "000");
       }
       return tunes;
@@ -2787,7 +2790,8 @@ export default {
 
       let car = { rid: item.rid };
       if (item.tune) {
-        if (this.allowThisTune(item.tune, car.rq)) {
+        // the garage editor finds the copy by its tune, whatever it is
+        if (this.config.garageEdit || this.allowThisTune(item.tune, car.rq)) {
           car.selectedTune = item.tune;
         };
       }
@@ -3051,6 +3055,20 @@ export default {
         });
         return;
       }
+    },
+    // a dialog shared by pickers (the global one) has My garage as the picker opening it: the garage editor's
+    // (config.garageEdit) forces it on, one without the switch off. One with the switch after those, the user's
+    // choice again. Returns if it changed
+    syncMyGarage() {
+      let before = this.useMyGarage;
+      if (this.config.garageEdit || !this.config.garageSwitch) {
+        this.useMyGarage = !!this.config.garageEdit;
+        this.myGarageForced = true;
+      } else if (this.myGarageForced) {
+        this.useMyGarage = !!JSON.parse(window.localStorage.getItem("useMyGarage") || "false");
+        this.myGarageForced = false;
+      }
+      return this.useMyGarage !== before;
     },
     toggleMyGarage(value, manual) {
       if (value !== undefined) window.localStorage.setItem("useMyGarage", JSON.stringify(value));

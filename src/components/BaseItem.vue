@@ -51,6 +51,7 @@ export default {
       }
 
       if (!fileName) fileName = "InventoryItemKeyGrey";
+      if (fileName === "InventoryItemChristmasStockingmasStocking") fileName = "InventoryItemChristmasStocking";
       
       if (fileName.startsWith('InventoryItem')) {
         fileName = fileName.replace('InventoryItem', '');

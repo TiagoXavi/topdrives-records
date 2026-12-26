@@ -142,6 +142,7 @@ export default {
   flex-wrap: wrap;
   gap: 6px;
   border-radius: 6px;
+  justify-content: center;
 }
 .BaseCarList_CarsListEmpty {
   justify-content: center;

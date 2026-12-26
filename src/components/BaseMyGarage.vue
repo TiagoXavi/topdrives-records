@@ -48,8 +48,16 @@
         <div v-if="userGarage && userGarage.loaded && editEnabled" class="BaseMyGarage_EditBox BaseMyGarage_HLBox">
           <div class="BaseMyGarage_EditBoxButtons">
             <button
+              v-if="current"
+              class="D_Button D_ButtonDark D_ButtonDark2 D_ButtonMenu BaseMyGarage_Camera"
+              @click="openGarageEdits()">
+              <span class="D_ButtonIcon">{{ $t("m_garage") }}</span>
+              <i class="ticon-pencil Main_MenuIcon" style="font-size: 20px;" aria-hidden="true"/>
+            </button>
+            <button
               class="D_Button D_ButtonDark D_ButtonDark2 D_ButtonMenu BaseMyGarage_Camera"
               @click="calcLink(); openConfig();">
+              <span class="D_ButtonIcon">{{ $t("m_config") }}</span>
               <i class="ticon-gear Main_MenuIcon" aria-hidden="true"/>
             </button>
             <button
@@ -446,6 +454,7 @@
 
       
     </div>
+
     <div
       v-else-if="screen === 'upload'"
       :class="{ MainTimeline_InitAnimation: animation }"
@@ -513,6 +522,122 @@
       <div style="padding-bottom: 50px;"></div>
     </div>
 
+    <div
+      v-else-if="screen === 'edit'"
+      :class="{ MainTimeline_InitAnimation: animation }"
+      class="BaseMyGarage_Layout BaseMyGarage_EditLayout">
+      <div class="BaseMyGarage_EditHeader BaseMyGarage_HLBox">
+        <div class="Main_DialogTitle" style="margin-bottom: 0px;">{{ $t("m_garageEdits") }}</div>
+        <div class="BaseMyGarage_EditBoxButtons" style="top: -7px;">
+          <button
+            :disabled="garageEditUnsaved.length > 0"
+            class="D_Button Main_SaveAllButton"
+            @click="changeScreen('upload')">
+            <i class="ticon-refresh_3 D_ButtonIcon D_ButtonIcon24" aria-hidden="true"/>
+            <span>{{ $t("m_reupload") }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- the garage as edited: totals and cars per rarity -->
+      <div v-if="Vue.garageObj.loaded" class="BaseMyGarage_EditStats">
+        <div class="BaseMyGarage_RarityStatsBox BaseMyGarage_PastTop">
+          <div
+            v-for="(value, key) in garageEditStats.totals"
+            :key="key"
+            class="BaseMyGarage_RarityStatsItem">
+            <div class="BaseMyGarage_RarityStatsValue">
+              <div class="BaseMyGarage_RarityStatsValueT">{{ value }}</div>
+            </div>
+            <div class="BaseMyGarage_RarityStatsName">{{ $tc(`m_${key}`, 1) }}</div>
+          </div>
+        </div>
+        <div class="BaseMyGarage_PastRarityBox">
+          <div
+            v-for="(value, key) in garageEditStats.rarity"
+            :key="key"
+            :style="`--classC: var(--c${key});`"
+            class="BaseMyGarage_PastRarityItem BaseMyGarage_EditRarityItem">
+            <div class="BaseMyGarage_PastRarityName">{{ key }}</div>
+            <div class="BaseMyGarage_PastRarityValue">{{ value }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="loading || !Vue.garageObj.loaded" class="D_Center2">
+        <button class="D_Button D_ButtonDark D_Button_Loading" disabled>{{ $t("m_pleaseWait3dot") }}</button>
+      </div>
+
+      <template v-else>
+        <div class="D_Center2 BaseMyGarage_EditButtons">
+          <button
+            class="D_Button D_ButtonDark D_ButtonDark2 D_ButtonBig"
+            @click="garageEditPickNew()">
+            <i class="ticon-plus_2 D_ButtonIcon" aria-hidden="true"/>
+            <span>{{ $t("m_newCar") }}</span>
+          </button>
+          <button
+            class="D_Button D_ButtonDark D_ButtonDark2 D_ButtonBig"
+            @click="garageEditPickEdit()">
+            <i class="ticon-pencil D_ButtonIcon" aria-hidden="true"/>
+            <span>{{ $t("m_editCar") }}</span>
+          </button>
+        </div>
+
+        <BaseGarageEditCars
+          :items="garageEditLists.created"
+          :title="$t('m_createdCars')"
+          @select="garageEditOpenCar($event.id)"
+        />
+        <BaseGarageEditCars
+          :items="garageEditLists.edited"
+          :title="$t('m_editedCars')"
+          @select="garageEditOpenCar($event.id)"
+        />
+        <BaseGarageEditCars
+          v-if="garageEditLists.deleted.length > 0"
+          :items="garageEditLists.deleted"
+          :title="$t('m_deletedCars')"
+          @select="garageEditOpenCar($event.id)"
+        />
+      </template>
+
+      <div class="D_Center2 BaseMyGarage_EditFooter">
+        <button
+          v-if="garageEditUnsaved.length === 0"
+          class="D_Button D_ButtonDark D_ButtonDark2"
+          @click="closeGarageEdits()">
+          <span>{{ $t("m_cancel") }}</span>
+        </button>
+        <button
+          v-if="garageEditUnsaved.length > 0"
+          :disabled="Vue.garageObj.saving"
+          class="D_Button D_ButtonDark D_ButtonDark2"
+          @click="garageEditDiscard()">
+          <span>{{ $t("m_discard") }}</span>
+        </button>
+        <button
+          v-if="garageEditUnsaved.length > 0"
+          :disabled="Vue.garageObj.saving"
+          :class="{ D_Button_Loading: Vue.garageObj.saving }"
+          class="D_Button Main_SaveAllButton"
+          @click="garageEditSave()">
+          <span>{{ $t("m_save") }}</span>
+        </button>
+      </div>
+
+      <div class="D_Center2 BaseMyGarage_ClearAllFooter">
+        <button
+          v-if="garageEditCount > 0 && Vue.garageObj.loaded"
+          :disabled="Vue.garageObj.saving"
+          class="D_Button D_ButtonDark D_ButtonDark2 D_ButtonRed"
+          @click="garageEditApply({ action: 'clear' })">
+          <i class="ticon-trash D_ButtonIcon" aria-hidden="true"/>
+          <span>{{ $t("m_clearAll") }}</span>
+        </button>
+      </div>
+    </div>
+
     <BaseFilterDialog
       v-model="myGarageFilterDialog"
       :filterOnly="true"
@@ -543,6 +668,13 @@
             class="D_Button Main_OptionsButton"
             @click="confirmDelete.dialog = false;">
             <span>{{ $t("m_cancel") }}</span>
+          </button>
+          <button
+            v-if="confirmDelete.action2"
+            :disabled="confirmDelete.loading"
+            class="D_Button Main_OptionsButton"
+            @click="confirmDelete.action2">
+            <span>{{ confirmDelete.action2Label }}</span>
           </button>
           <button
             v-if="confirmDelete.action"
@@ -621,7 +753,7 @@
             class="D_Button Main_SaveAllButton"
             @click="changeScreen('upload')">
             <i class="ticon-refresh_3 D_ButtonIcon D_ButtonIcon24" aria-hidden="true"/>
-            <span>{{ $t("m_updateGarage") }}</span>
+            <span>{{ $t("m_reupload") }}</span>
           </button>
         </div>
         <div class="BaseMyGarage_ConfigDialogFooter D_Center2 Space_TopGiga">
@@ -828,6 +960,8 @@ import BaseCardMiniButton from './BaseCardMiniButton.vue';
 import BaseGameTag from './BaseGameTag.vue';
 import BaseDiscordButton from './BaseDiscordButton.vue';
 import BaseText from './BaseText.vue';
+import BaseGarageEditCars from './BaseGarageEditCars.vue';
+import garageEdits from '@/mixins/garageEdits.js';
 import { tdrStore } from '@/tdrStore.js';
 
 class hlCar {
@@ -885,6 +1019,7 @@ class pastRarityItem {
 
 export default {
   name: 'BaseMyGarage',
+  mixins: [garageEdits],
   components: {
     BaseCardGallery,
     BaseDialog,
@@ -898,6 +1033,7 @@ export default {
     BaseGameTag,
     BaseDiscordButton,
     BaseText,
+    BaseGarageEditCars,
     HighchartsGeneric: () => import('./HighchartsGeneric.vue')
   },
   props: {
@@ -1203,6 +1339,29 @@ export default {
     editEnabled() {
       return this.user && this.user.username && (this.$route.name === "BaseMyGarage" || this.$route.params.username === this.user.username);
     },
+    garageEditCount() {
+      return Object.keys(Vue.garageObj.edits).length;
+    },
+    // the garage as edited (changes not saved yet too): totals as the garage stats (rarityStats) and cars per
+    // rarity. Vue.garageByHid is rebuilt with each change of Vue.garageObj.edits
+    garageEditStats() {
+      let stats = {
+        totals: { carCount: 0, fullyUpgraded: 0, prizes: 0, nonPrizes: 0 },
+        rarity: { S: 0, A: 0, B: 0, C: 0, D: 0, E: 0, F: 0 }
+      };
+      if (!Vue.garageObj.loaded || !Vue.garageObj.edits) return stats;
+
+      Object.values(Vue.garageByHid).forEach(hCar => {
+        let car = Vue.all_carsObj[hCar.rid];
+        if (!car) return;
+        stats.totals.carCount++;
+        if ((hCar.tunZ || "").split("").reduce((a, b) => a + Number(b), 0) >= 24) stats.totals.fullyUpgraded++;
+        if (car.prize) stats.totals.prizes++;
+        else stats.totals.nonPrizes++;
+        if (car.class in stats.rarity) stats.rarity[car.class]++;
+      });
+      return stats;
+    },
     pngLabel() {
       return this.pngLoading ? this.$t("m_pleaseWait3dot") : this.$t("m_downloadPng")
     },
@@ -1419,6 +1578,12 @@ export default {
               this.updateYearPage(res.data.year);
             }
             this.processPlayerDeckStep2();
+
+            // /me?edit (Manage, in the challenges dashboard) opens the garage edits
+            if (this.$route.query.edit !== undefined && this.editEnabled && this.current) {
+              this.$router.replace({ query: {} }).catch(() => {});
+              this.openGarageEdits();
+            }
           }
           if (res.data.u) {
             this.loadedName = res.data.u;
@@ -1487,6 +1652,8 @@ export default {
 
       axios.post(Vue.preUrl + "/setGarage", this.userGarage)
       .then(res => {
+        // not only RQ / trophies (saveElo): the garage edits were made over the previous upload
+        let isNewUpload = !this.eloSaving;
         this.loading = false;
         this.eloSaving = false;
         this.$store.commit("DEFINE_SNACK", {
@@ -1504,6 +1671,13 @@ export default {
         this.updateYearPage(this.userGarage.date ? new Date(this.userGarage.date).getFullYear() : this.garageYear);
         this.processPlayerDeckStep2();
         this.changeScreen('normal');
+
+        // every page uses the new upload with the edits of its year: a new year starts with none
+        if (Vue.garageObj.loaded) {
+          let year = (this.userGarage.date || "").slice(0, 4);
+          Vue.setGarageUpload(this.userGarage.playerDeck, year === Vue.garageUpload.year ? Vue.garageObj.saved : {}, year);
+        }
+        if (isNewUpload && this.garageEditCount > 0) this.askClearGarageEdits();
 
       })
       .catch(error => {
@@ -2152,6 +2326,60 @@ export default {
       this.$nextTick().then(() => {
         this.screen = screen;
       })
+    },
+    // the edit screen works on the garage every page uses (Vue.garageObj), the last upload
+    openGarageEdits() {
+      if (!Vue.garageObj.loaded && !Vue.garageObj.loading) {
+        Vue.loadGarage({ username: this.user.username });
+      }
+      this.changeScreen('edit');
+    },
+    // Done: the changes not saved yet are saved or discarded first
+    closeGarageEdits() {
+      if (this.garageEditUnsaved.length === 0) return this.changeScreen('normal');
+      let vm = this;
+
+      this.confirmDelete = {
+        dialog: true,
+        msg: this.$tc("p_garageEditsUnsaved", this.garageEditUnsaved.length, { count: this.garageEditUnsaved.length }),
+        actionLabel: this.$t("m_save"),
+        action: () => {
+          vm.confirmDelete.loading = true;
+          vm.garageEditSave().then(data => {
+            vm.confirmDelete.loading = false;
+            vm.confirmDelete.dialog = false;
+            if (data || vm.garageEditUnsaved.length === 0) vm.changeScreen('normal');
+          });
+        },
+        action2Label: this.$t("m_discard"),
+        action2: () => {
+          vm.garageEditDiscard();
+          vm.confirmDelete.dialog = false;
+          vm.changeScreen('normal');
+        },
+        loading: false,
+        classe: ""
+      }
+    },
+    // a new upload with edits made over the previous one: clears them at once
+    askClearGarageEdits() {
+      let vm = this;
+
+      this.confirmDelete = {
+        dialog: true,
+        msg: this.$t("p_garageEditsAfterUpload", { count: this.garageEditCount }),
+        actionLabel: this.$t("m_clearAll"),
+        action: () => {
+          vm.confirmDelete.loading = true;
+          vm.garageEditApply({ action: "clear" });
+          vm.garageEditSave().then(() => {
+            vm.confirmDelete.loading = false;
+            vm.confirmDelete.dialog = false;
+          });
+        },
+        loading: false,
+        classe: `D_ButtonRed`
+      }
     },
     validateText(forceText) {
       let obj;
@@ -2867,7 +3095,7 @@ export default {
 .D_Button.BaseMyGarage_Camera {
   padding: 11px 11px;
   background-color: rgba(255, 255, 255, 0.03);
-  align-self: center;
+  /* align-self: center; */
 }
 .BaseMyGarage_RarityStatsBox {
   display: flex;
@@ -3374,7 +3602,69 @@ export default {
   right: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px
+  gap: 5px;
+  align-items: flex-end;
+}
+.BaseMyGarage_EditLayout {
+  display: flex;
+  flex-direction: column;
+  gap: 25px;
+  padding: 0 10px 50px 10px;
+}
+.BaseMyGarage_EditHeader {
+  text-align: center;
+  position: relative;
+  width: 100%;
+  margin-bottom: 15px;
+  margin-top: 7px;
+}
+.BaseMyGarage_EditDesc {
+  max-width: 500px;
+  margin: 10px auto 0 auto;
+  font-size: 14px;
+  opacity: 0.6;
+}
+.BaseMyGarage_EditStats {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
+}
+.BaseMyGarage_EditStats .BaseMyGarage_RarityStatsBox {
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.BaseMyGarage_EditStats .BaseMyGarage_RarityStatsItem {
+  min-width: 0;
+}
+.BaseMyGarage_EditStats .BaseMyGarage_PastRarityBox {
+  flex-wrap: wrap;
+}
+.BaseMyGarage_EditButtons {
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 25px;
+  margin-top: 15px;
+}
+.BaseMyGarage_EditFooter {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.BaseMyGarage_ClearAllFooter {
+  margin-top: 50px;
+}
+.BaseMyGarage_EditSaveCount {
+  margin-left: 7px;
+  font-size: 13px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background-color: rgba(0,0,0,.25);
+}
+.BaseMyGarage_EditRarityItem {
+  line-height: 1;
+  margin-top: 10px;
 }
 .BaseMyGarage_PastSub {
   color: rgb(var(--d-text-yellow));

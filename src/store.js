@@ -167,9 +167,7 @@ export default new Vuex.Store({
       "Year of the Rabbit",
       "Year of the Snake"
     ],
-    upcomingTags: [
-      "Year of the G.O.A.T"
-    ],
+    upcomingTags: [],
     showDataFromPast: true,
     showCustomTunes: true,
     showOldTags: false,

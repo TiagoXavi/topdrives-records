@@ -952,28 +952,19 @@
           </div>
         </div>
 
-        <BaseExpandDiv :active="cgDashListGarageUpgrade.length > 0 && Vue.garageObj.loaded && cgDashUseMyGarage" class="Cg_DashUpgradesSimBox">
+        <BaseExpandDiv :active="garageEditListAll.length > 0 && Vue.garageObj.loaded && cgDashUseMyGarage" class="Cg_DashUpgradesSimBox">
           <div class="BaseCarList_SpecificCar" style="padding-top: 15px;">
-            <div class="Cg_DashUpgradesTitle">{{ $t("m_upgradesSimulation") }}</div>
-            <div class="BaseCarList_CarsList">
-              <template v-for="(car, index) in cgDashListGarageUpgrade">
-                <button
-                  class="D_Button D_ButtonDark D_ButtonDark2 BaseCarList_CarButton"
-                  @click="garageEditSimulatedUpgradedCar(index, car);">
-                  <BaseCardMini
-                    :car="Vue.all_carsObj[car.rid]"
-                    :tuneText="car.tun"
-                  />
-                </button>
-              </template>
+            <BaseGarageEditCars
+              :items="garageEditListAll"
+              :title="$t('m_garageEdits')"
+              @select="garageEditOpenCar($event.id)">
               <button
-                v-if="cgDashListGarageUpgrade.length > 0"
-                class="D_Button D_ButtonDark D_ButtonDarkTransparent BaseCarList_CarButton"
+                class="D_Button D_ButtonDark D_ButtonDarkTransparent BaseCarList_CarButton BaseGarageEditCars_Gear"
                 style="align-self: center;"
-                @click="garageClearSimulatedUpgrades()">
-                {{ $t("m_clear") }}
+                @click="$router.push({ name: 'BaseMyGarage', query: { edit: null } })">
+                <i class="ticon-gear" aria-hidden="true"/>
               </button>
-            </div>
+            </BaseGarageEditCars>
           </div>
         </BaseExpandDiv>
 
@@ -1245,12 +1236,22 @@
                         </button>
                       </template>
 
-                      <button
-                        v-if="item.solutions[irace].length > cgDashShowSolutionsCount-1"
-                        class="D_Button D_ButtonLink Row_ShowMoreButton Cg_DashShowMoreButton"
-                        @click="cgDashViewAllSolutions(index, irace)">
-                        +{{ item.solutions[irace].length - (cgDashShowSolutionsCount-1) }}<span class="Cg_DashShowMoreLabel">&nbsp;{{ $tc("m_solution", item.solutions[irace].length - (cgDashShowSolutionsCount-1)) }}</span>
-                      </button>
+                      <div class="D_Center2">
+                        <button
+                          v-if="item.solutions[irace].length > cgDashShowSolutionsCount-1"
+                          class="D_Button D_ButtonLink Row_ShowMoreButton Cg_DashShowMoreButton"
+                          @click="cgDashViewAllSolutions(index, irace)">
+                          +{{ item.solutions[irace].length - (cgDashShowSolutionsCount-1) }}<span class="Cg_DashShowMoreLabel">&nbsp;{{ $tc("m_solution", item.solutions[irace].length - (cgDashShowSolutionsCount-1)) }}</span>
+                        </button>
+                        <!-- My garage: solutions with cars not in the garage, added as garage edits -->
+                        <button
+                          v-if="cgDashNewSolutions(item, irace).length > 0"
+                          :disabled="cgLoadingAny"
+                          class="D_Button D_ButtonLink Row_ShowMoreButton Cg_DashShowMoreButton"
+                          @click="cgDashViewNewSolutions(index, irace)">
+                          +{{ cgDashNewSolutions(item, irace).length }}<span class="Cg_DashShowMoreLabel">&nbsp;{{ $t("m_new") }}</span>
+                        </button>
+                      </div>
 
 
 
@@ -3818,6 +3819,40 @@
         </div>
       </div>
     </BaseDialog>
+    <BaseDialog
+      :active="cgDashNewDialog"
+      :transparent="true"
+      :lazy="true"
+      :class="`BaseDialog_RacePos${cgDashSolutionsDialogRace}`"
+      max-width="380px"
+      min-width="240px"
+      @close="cgDashNewDialog = false;">
+      <div v-if="cg && cg.rounds && cg.rounds['d'] && cg.rounds['d'].rounds && cg.rounds['d'].rounds[cgDashSolutionsDialogRound]" style="Cg_SelectorDialogBox">
+        <div class="Cg_SelectorDialogHeader">
+          <div class="Cg_SelectorDialogTitle Main_DialogTitle">{{ $tc("m_round", 1) }} {{ cgDashSolutionsDialogRound+1 }} - {{ $t("m_race") }} {{ cgDashSolutionsDialogRace+1 }} - {{ $t("m_new") }}</div>
+        </div>
+        <!-- a car not in the garage: added as a garage edit with the tune of the solution -->
+        <div class="Main_SearchMid Cg_SelectorDialogMid Cg_DialogDashSolutionsList">
+          <template v-for="newCar in cgDashNewSolutions(cg.rounds['d'].rounds[cgDashSolutionsDialogRound], cgDashSolutionsDialogRace)">
+            <button
+              :key="newCar.rid"
+              :class="`Cg_Points${newCar.points}`"
+              style="min-height: 42px;"
+              class="D_Button D_ButtonDark D_ButtonDark2 Cg_BankButton"
+              @click="cgDashSolutionClick(newCar, cgDashSolutionsDialogRound, cgDashSolutionsDialogRace);">
+              <BaseCardMini
+                :car="Vue.all_carsObj[newCar.rid]"
+                :tuneText="newCar.tune"
+              />
+              <div class="Cg_BankTuneNew" style="min-width: 40px; text-align: left;">{{ newCar.tune }}</div>
+              <div class="Cg_BankResult">
+                <span class="Cg_BankPoints">{{ newCar.points }}</span>
+              </div>
+            </button>
+          </template>
+        </div>
+      </div>
+    </BaseDialog>
 
 
       
@@ -3868,11 +3903,14 @@ import BaseCarStats from './BaseCarStats.vue'
 import BaseCover from './BaseCover.vue'
 import BaseTimeCell from './BaseTimeCell.vue'
 import BaseCarsTuneSelector from './BaseCarsTuneSelector.vue'
+import BaseGarageEditCars from './BaseGarageEditCars.vue'
+import garageEdits from '@/mixins/garageEdits.js';
 
 import { tdrStore } from '@/tdrStore.js';
 
 export default {
   name: 'Main',
+  mixins: [garageEdits],
   components: {
     Car,
     Row,
@@ -3917,7 +3955,8 @@ export default {
     BaseEventHandRanking: () => import('@/components/BaseEventHandRanking.vue'),
     BaseChallengeInfos: () => import('@/components/BaseChallengeInfos.vue'),
     BaseTimeCell,
-    BaseCarsTuneSelector
+    BaseCarsTuneSelector,
+    BaseGarageEditCars
   },
   props: {
     phantomCar: {
@@ -4082,8 +4121,8 @@ export default {
       cgDashSolutionsDialog: false,
       cgDashSolutionsDialogRound: 0,
       cgDashSolutionsDialogRace: 0,
+      cgDashNewDialog: false,
       cgDashLoaded: false,
-      cgDashListGarageUpgrade: Vue.garageListUpgraded,
       cgDashRetainCars: false,
       cgDashAvoidCars: [], // rids the dashboard solvers act as if they are not in the garage
       cgReloadIndex: -1,
@@ -4734,6 +4773,10 @@ export default {
   },
   beforeMount() {
     this.isMobile = Vue.options.filters.isMobile();
+    // garage edits are saved 6s after the last change (see garageEditChanged), not one request each
+    this.garageEditSaveSoon = Vue.debounce(() => {
+      this.garageEditSave(this.$t("m_saveSuccess"));
+    }, 6000);
     this.clearSaveToGallery();
     this.cgGetLocalStorage();
     this.eventGetLocalStorage();
@@ -9867,6 +9910,7 @@ export default {
         if (useGarage) {
           this.cgResolveBestSolution(_r, round, useGarage, iround);
           this.cgResolveSolutionsToUpgrade(_r, round, iround);
+          this.cgResolveSolutionsNew(_r, round);
           _r.hasBestSolution = _r.bestSolution.some(car => car && car.rid);
         } else {
           this.cgResolveBestSolution(_r, round, useGarage, iround);
@@ -10706,6 +10750,35 @@ export default {
         this.cgSolutionsSortByOrigTune(_r.solutions[irace]);
       });
     },
+    // My garage: the solutions with a car not in the garage (nor avoided), one per car, its tune with the most
+    // points. The "+N new" button of each race, added as a garage edit (see cgDashSolutionClick)
+    cgResolveSolutionsNew(_r, round) {
+      _r.newSolutions = round.races.map(race => {
+        let byRid = {};
+        race.cars.forEach(car => {
+          let tune = car.tune || car.selectedTune;
+          if (!(car.points > 0) || !tune || !Vue.all_carsObj[car.rid]) return;
+          if (Vue.garageByRid[car.rid] || this.cgDashAvoidCars.includes(car.rid)) return;
+          if (byRid[car.rid] && byRid[car.rid].points >= car.points) return;
+          byRid[car.rid] = { rid: car.rid, tune, points: car.points, isNew: true };
+        });
+        let list = Object.values(byRid);
+        this.cgSolutionsArrSort(list);
+        return list;
+      });
+    },
+    // the new solutions of a race (dashboard round item) without the cars added to the garage since then
+    cgDashNewSolutions(item, irace) {
+      if (!item || !item.newSolutions || !this.cgDashUseMyGarage || !Vue.garageObj.loaded) return [];
+      // Vue.garageByRid is rebuilt with each change of the edits
+      if (!Vue.garageObj.edits) return [];
+      return item.newSolutions[irace].filter(car => !Vue.garageByRid[car.rid]);
+    },
+    cgDashViewNewSolutions(iround, irace) {
+      this.cgDashSolutionsDialogRound = iround;
+      this.cgDashSolutionsDialogRace = irace;
+      this.cgDashNewDialog = true;
+    },
     cgResolveRqSums(_r) {
       let sumRqBestSolution = 0;
       _r.hasBestSolution && _r.bestSolution.map(car => {
@@ -10896,6 +10969,7 @@ export default {
         state._g_car.showDelete = true;
         state._g_car.showTunes = false;
         state._g_car.showAvoid = vm.cgDashUseMyGarage && Vue.garageObj.loaded;
+        state._g_car.showRevert = false;
         state._g_car.externalController = true;
         state._g_car.close = () => {
           this.T_S.$patch((state) => {
@@ -10961,6 +11035,7 @@ export default {
         state._g_car.showDelete = true;
         state._g_car.showTunes = false;
         state._g_car.showAvoid = false;
+        state._g_car.showRevert = false;
         state._g_car.externalController = true;
         state._g_car.close = () => {
           this.T_S.$patch((state) => {
@@ -10998,27 +11073,41 @@ export default {
       this.cgDashSolutionsDialogRace = irace;
       this.cgDashSolutionsDialog = true;
     },
+    // after each garage edit (garageEdits mixin): saved soon
+    garageEditChanged() {
+      this.garageEditSaveSoon();
+    },
     cgDashSolutionClick(car, iround, irace, ibank, e) {
       this.cgDashSolutionsDialog = false;
-      // if car is originalTune, add to simulation of upgrade
+      this.cgDashNewDialog = false;
+      // if car is originalTune, the garage car upgraded: a garage edit
+      // if car is isNew, not in the garage: a new car in the garage edits, with the tune of the solution
       // if car is isFreePredict, just add/replace to bestSolution
       // if car is normal, just add/replace to bestSolution
       let dashRound = this.cg.rounds['d'].rounds[iround];
       let backupSolutionCar = dashRound.bestSolution[irace] && dashRound.bestSolution[irace].rid ? JSON.parse(JSON.stringify(dashRound.bestSolution[irace])) : null;
       // console.log(car?.cardRecordId, car?.rid);
 
-      if (car && car.originalTune) {
-        // upgrade simulation
-        Vue.addToGarageUpgraded(car);
-        delete car.originalTune;
-        this.$store.commit("DEFINE_SNACK", {
-          active: true,
-          correct: true,
-          text: this.$t("m_addedToGarageSim"),
-          type: "success",
-          time: 2000
-        });
+      if (car && car.isNew) {
+        // new car
+        let id = this.garageEditCreate(car.rid, car.tune);
+        if (!id) return;
         this.cgReloadIndex = iround;
+
+        Vue.set(dashRound.bestSolution, irace, {
+          ...JSON.parse(JSON.stringify(Vue.all_carsObj[car.rid])),
+          selectedTune: car.tune,
+          customData: {},
+          points: car.points,
+          tune: car.tune,
+          cardRecordId: id
+        });
+      } else if (car && car.originalTune) {
+        // upgrade
+        if (this.garageEditTune(car.cardRecordId, car.tune)) {
+          Vue.delete(car, "originalTune");
+          this.cgReloadIndex = iround;
+        }
 
         Vue.set(dashRound.bestSolution, irace, {
           ...JSON.parse(JSON.stringify(Vue.all_carsObj[car.rid])),
@@ -11278,56 +11367,6 @@ export default {
           this.$store.commit('OPEN_LOGIN');
         }
       })
-    },
-    garageEditSimulatedUpgradedCar(index, car) {
-      // debugger;
-      let vm = this;
-      // car is already observed (pushed into Vue.garageListUpgraded), so a plain
-      // assignment would add selectedTune as a non-reactive key. Vue.set makes it reactive.
-      Vue.set(car, "selectedTune", car.tun);
-      this.T_S.$patch((state) => {
-        state._g_car.car = car;
-        state._g_car.tuneDialogCarIndex = index;
-        state._g_car.carDetailsList = [];
-        state._g_car.showMove = false;
-        state._g_car.showDelete = true;
-        state._g_car.showTunes = true;
-        state._g_car.showAvoid = false;
-        state._g_car.externalController = true;
-        state._g_car.close = () => {
-          this.T_S.$patch((state) => {
-            state._g_car.dialog = false;
-          })
-        };
-        state._g_car.changed = (tune) => {
-          Vue.set(car, "tun", tune);
-          Vue.set(car, "selectedTune", tune);
-          Vue.set(car, "tunZ", tune.split('').map(x => Number(x)*3).join(''));
-
-          vm.cgDashLoaded = true;
-          setTimeout(() => {
-            vm.cgDashLoaded = false;
-            vm.cgReloadIndex = -1;
-          }, 1000);
-        };
-        state._g_car.newIndex = () => {};
-        state._g_car.delete = () => {
-          this.T_S.$patch((state) => {
-            state._g_car.dialog = false;
-          });
-          Vue.removeFromGarageUpgraded(index);
-          // console.log(car, index);
-          // debugger;
-        };
-      })
-      this.$nextTick().then(() => {
-        this.T_S._g_car.dialog = true;
-      })
-    },
-    garageClearSimulatedUpgrades() {
-      for (let index = Vue.garageListUpgraded.length - 1; index >= 0; index--) {
-        Vue.removeFromGarageUpgraded(index);
-      }
     },
     generateRandom(maxInt, stringParam) {
       let sum = 0;
@@ -14831,6 +14870,7 @@ export default {
         state._g_car.showDelete = true;
         state._g_car.showTunes = true;
         state._g_car.showAvoid = false;
+        state._g_car.showRevert = false;
         state._g_car.externalController = true;
         state._g_car.close = () => {
           this.T_S.$patch((state) => {

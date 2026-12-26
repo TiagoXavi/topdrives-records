@@ -211,37 +211,226 @@ const utils = Vue.observable({
     },
     tracksWeight: {}
 });
+// The user's garage as every page uses it: the uploaded garage (garageUpload) with its edits applied.
+// Edits are overrides kept in the server (column "edits" of the garage, see /saveGarageEdits in the backend),
+// { [id]: edit }:
+//   uploaded car (id = cardRecordId): { tunZ } other tune, or { deleted: true }
+//   created car (new id, "n" + hex):  { created: true, rid, tunZ, date }
+// garageObj.edits are the ones in use: the saved ones (garageObj.saved) with the changes not saved yet.
+// A change is applied at once (addGarageEdit), saveGarageEdits sends the cars changed since the last save
+const GARAGE_EDITS_MAX = 500; // as the backend
 const garageByRid = {};
 const garageByHid = {};
-const garageListUpgraded = Vue.observable([]);
+const garageUpload = { deck: [], byHid: {}, year: null };
 const garageObj = Vue.observable({
   loading: false,
-  loaded: false
+  loaded: false,
+  edits: {},
+  saved: {},
+  saving: false
 });
-function addToGarageUpgraded(car) {
-  let garageCar = garageByHid[car.cardRecordId];
-  let alreadySimulated = !!garageCar.backupTun;
+let garageEditsRefreshed = false;
+let garageEditsSaving = null; // the save request in flight
 
-  if (!alreadySimulated) {
-    Vue.set(garageCar, 'backupTun', garageCar.tun);
-    garageListUpgraded.push(garageCar);
+// garageByRid and garageByHid from the uploaded cars and garageObj.edits. The uploaded cars are not changed:
+// an edited one is a copy
+function applyGarageEdits() {
+  Object.keys(garageByRid).forEach(key => delete garageByRid[key]);
+  Object.keys(garageByHid).forEach(key => delete garageByHid[key]);
+  let edits = garageObj.edits;
+
+  function push(car) {
+    if (!garageByRid[car.rid]) garageByRid[car.rid] = [];
+    garageByRid[car.rid].push(car);
+    garageByHid[car.cardRecordId] = car;
   }
-  
-  garageCar.tun = car.tune;
-  garageCar.rid = car.rid; // needed
-  // console.log(garageListUpgraded);
-  updateGarageUpgradesLocalStorage();
+
+  garageUpload.deck.forEach(hCar => {
+    let edit = edits[hCar.cardRecordId];
+    if (edit && edit.deleted) return;
+    if (!edit || !edit.tunZ) return push(hCar);
+    push({ ...hCar, tunZ: edit.tunZ, tun: Vue.resolveTune(edit.tunZ), edited: true });
+  });
+
+  Object.keys(edits).forEach(id => {
+    let edit = edits[id];
+    if (!edit.created || !resolvedRids[edit.rid]) return;
+    push({
+      cardRecordId: id,
+      rid: edit.rid,
+      date: edit.date,
+      tunZ: edit.tunZ,
+      tun: Vue.resolveTune(edit.tunZ),
+      cW: 0,
+      cL: 0,
+      cD: 0,
+      created: true
+    });
+  });
 }
-function removeFromGarageUpgraded(index) {
-  let car = garageListUpgraded[index];
-  car.tun = car.backupTun;
-  delete car.backupTun;
-  garageListUpgraded.splice(index, 1);
-  updateGarageUpgradesLocalStorage();
+
+// a change of the edits, as the backend applies it (changeGarageEdits there). Returns new edits, throws when
+// it can't be done. change:
+//   { action: "tune", id, tunZ }      an uploaded car with another tune (its uploaded tune undoes it), or a created car's
+//   { action: "delete", id }          an uploaded car is deleted, a created car is removed
+//   { action: "revert", id }          an uploaded car back as uploaded
+//   { action: "create", id, rid, tunZ }
+//   { action: "clear" }               no edits (not sent: saving sends each car changed)
+function changeGarageEdits(edits, change) {
+  let id = change.id;
+  let next = { ...edits };
+
+  if (change.action === "clear") return {};
+
+  if (change.action === "create") {
+    next[id] = { created: true, rid: change.rid, tunZ: change.tunZ, date: new Date().toISOString() };
+
+  } else if (next[id] && next[id].created) {
+    if (change.action === "tune") next[id] = { ...next[id], tunZ: change.tunZ };
+    if (change.action === "delete") delete next[id];
+
+  } else {
+    let car = garageUpload.byHid[id];
+    if (!car) throw new Error("Car not found");
+
+    if (change.action === "tune") {
+      if (change.tunZ === car.tunZ) delete next[id];
+      else next[id] = { tunZ: change.tunZ };
+    }
+    if (change.action === "delete") next[id] = { deleted: true };
+    if (change.action === "revert") delete next[id];
+  }
+
+  if (Object.keys(next).length > GARAGE_EDITS_MAX) throw new Error(`Max ${GARAGE_EDITS_MAX} garage edits`);
+  return next;
 }
-function updateGarageUpgradesLocalStorage() {
-  window.localStorage.setItem('garageUpgrades', JSON.stringify(garageListUpgraded));
+
+// the same edit (the server may keep the keys in other order, and dates its created cars)
+function sameGarageEdit(a, b) {
+  if (!a || !b) return !a && !b;
+  return !!a.created === !!b.created && !!a.deleted === !!b.deleted && a.tunZ === b.tunZ && a.rid === b.rid;
 }
+
+// the changes that make the edits "from" into "to": one per car changed
+function garageEditsDiff(from, to) {
+  let changes = [];
+  let ids = new Set([...Object.keys(from), ...Object.keys(to)]);
+
+  ids.forEach(id => {
+    let a = from[id];
+    let b = to[id];
+    if (sameGarageEdit(a, b)) return;
+
+    if (!b) changes.push({ action: a.created ? "delete" : "revert", id });
+    else if (b.created) changes.push({ action: "create", id, rid: b.rid, tunZ: b.tunZ });
+    else if (b.deleted) changes.push({ action: "delete", id });
+    else changes.push({ action: "tune", id, tunZ: b.tunZ });
+  });
+  return changes;
+}
+
+// the changes not saved yet
+function garageEditsUnsaved() {
+  return garageEditsDiff(garageObj.saved, garageObj.edits);
+}
+
+// changes over edits, skipping the ones that can't be done any more (a car not in a new upload)
+function changeGarageEditsAll(edits, changes) {
+  changes.forEach(change => {
+    try {
+      edits = changeGarageEdits(edits, change);
+    } catch (error) {
+      console.log("Garage edit skipped:", change, error.message);
+    }
+  });
+  return edits;
+}
+
+// a change in use at once, saved later (saveGarageEdits). Returns the id of the car (a created one's is new),
+// throws when it can't be done
+function addGarageEdit(change) {
+  if (change.action === "create") {
+    let id;
+    do {
+      id = "n" + Array.from(window.crypto.getRandomValues(new Uint8Array(5)), x => x.toString(16).padStart(2, "0")).join("");
+    } while (garageObj.edits[id] || garageObj.saved[id]);
+    change = { ...change, id };
+  }
+  garageObj.edits = changeGarageEdits(garageObj.edits, change);
+  applyGarageEdits();
+  return change.id || null;
+}
+
+// back to the saved edits
+function discardGarageEdits() {
+  garageObj.edits = { ...garageObj.saved };
+  applyGarageEdits();
+}
+
+// the edits in the server now: the saved ones. The changes made over "base" not saved yet go over them
+function setSavedGarageEdits(saved, base) {
+  let unsaved = garageEditsDiff(base, garageObj.edits);
+  garageObj.saved = saved || {};
+  garageObj.edits = changeGarageEditsAll({ ...garageObj.saved }, unsaved);
+  applyGarageEdits();
+
+  // the cached garage keeps them too
+  try {
+    let cached = JSON.parse(window.localStorage.getItem('cacheGarage'));
+    // cacheGarage may be the last garage of other user seen
+    if (cached && cached.value && window.user && cached.u === window.user.username) {
+      cached.edits = garageObj.saved;
+      window.localStorage.setItem('cacheGarage', JSON.stringify(cached));
+    }
+  } catch (error) {
+    console.log("Error saving garage edits to cacheGarage:", error);
+  }
+}
+
+// saves the changes not saved yet, one request. Resolves { edits }, or null when there was nothing to save.
+// A change made while saving stays not saved
+function saveGarageEdits() {
+  // after the one in flight: it may not have the last changes
+  if (garageEditsSaving) return garageEditsSaving.catch(() => {}).then(() => saveGarageEdits());
+
+  let changes = garageEditsUnsaved();
+  if (changes.length === 0) return Promise.resolve(null);
+
+  let sent = garageObj.edits;
+  garageObj.saving = true;
+  let request = window.axios.post(Vue.preUrl + "/saveGarageEdits", { changes })
+  .then(res => {
+    setSavedGarageEdits(res.data.edits, sent);
+    return res.data;
+  });
+  garageEditsSaving = request;
+
+  let done = () => {
+    garageEditsSaving = null;
+    garageObj.saving = false;
+  };
+  request.then(done, done);
+  return request;
+}
+
+// a garage from the cache may have old edits (made in another browser): gets them once per page load
+function refreshGarageEdits() {
+  if (garageEditsRefreshed) return;
+  garageEditsRefreshed = true;
+
+  window.axios.post(Vue.preUrl + "/getGarageEdits").then(res => {
+    setSavedGarageEdits(res.data.edits || {}, garageObj.saved);
+  }).catch(error => {
+    console.log(error);
+  });
+}
+
+// leaving the site with changes not saved
+window.addEventListener("beforeunload", e => {
+  if (garageEditsUnsaved().length === 0) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
 
 const brands = {
   "Abarth": "Abarth",
@@ -766,16 +955,9 @@ function loadGarage(params, force, isOtherUser, callBack, errorCallBack) {
   window.axios.post(Vue.preUrl + "/getGarage", params)
   .then(res => {
     if (!params.year) {
-      // a new garage of the same user: the simulated upgrades were for the old one, like when saving it
-      let cached = null;
-      try {
-        cached = JSON.parse(window.localStorage.getItem('cacheGarage'));
-      } catch (error) {}
-      if (cached && cached.value && res.data.value && cached.u === res.data.u && cached.value.date !== res.data.value.date) {
-        window.localStorage.removeItem('garageUpgrades');
-      }
       if (res.data.value?.playerDeck && !isOtherUser) {
         resolveGarageRes(res.data);
+        garageEditsRefreshed = true; // just came from the server
       }
       try {
         window.localStorage.setItem('cacheGarage', JSON.stringify(res.data));
@@ -812,35 +994,28 @@ function loadGarage(params, force, isOtherUser, callBack, errorCallBack) {
 //   "cD": 4,
 //   "tun": "332"
 // }]
+// data.edits: the garage edits (see garageObj)
 function resolveGarageRes(data) {
-  let car;
-  Object.keys(garageByRid).forEach(key => delete garageByRid[key]);
-  Object.keys(garageByHid).forEach(key => delete garageByHid[key]);
-  for (let Z = 0; Z < data.value.playerDeck.length; Z++) {
-    car = data.value.playerDeck[Z];
-    if (!garageByRid[car.rid]) garageByRid[car.rid] = [];
-    garageByRid[car.rid].push(car);
-    garageByHid[car.cardRecordId] = garageByRid[car.rid][garageByRid[car.rid].length - 1];
-  }
+  setGarageUpload(data.value.playerDeck, data.edits || {}, data.year);
 
-  // read garageUpgrades from localStorage
-  let storedGarageUpgrades = window.localStorage.getItem('garageUpgrades');
-  if (storedGarageUpgrades) {
-    try {
-      let parsed = JSON.parse(storedGarageUpgrades);
-      parsed.forEach(car => {
-        let garageCar = garageByHid[car.cardRecordId];
-        if (garageCar) {
-          garageCar.backupTun = garageCar.tun;
-          garageCar.tun = car.tun;
-          garageCar.rid = car.rid;
-          garageListUpgraded.push(garageCar);
-        }
-      });
-    } catch (error) {
-      console.log("Error parsing garageUpgrades from localStorage:", error);
-    }
-  }
+  // the old upgrades simulation, front-end only. The garage edits replaced it
+  window.localStorage.removeItem('garageUpgrades');
+}
+
+// the uploaded cars (playerDeck) and their saved edits. year: of the upload, "2026". The changes not saved yet
+// stay over them in the same year
+function setGarageUpload(deck, edits, year) {
+  let unsaved = year === garageUpload.year ? garageEditsUnsaved() : [];
+  garageUpload.year = year;
+  garageUpload.deck = deck;
+  garageUpload.byHid = {};
+  deck.forEach(hCar => {
+    garageUpload.byHid[hCar.cardRecordId] = hCar;
+  });
+  // always new objects: what reads the uploaded cars depends on garageObj.edits to recompute
+  garageObj.saved = { ...edits };
+  garageObj.edits = changeGarageEditsAll({ ...edits }, unsaved);
+  applyGarageEdits();
 }
 
 function tryLoadGarageFromStorage() {
@@ -857,6 +1032,7 @@ function tryLoadGarageFromStorage() {
       if (parsed.value.playerDeck) {
         resolveGarageRes(parsed);
         garageObj.loaded = true;
+        refreshGarageEdits();
       }
     } catch (error) {
       console.log("Error parsing cacheGarage from localStorage:", error);
@@ -909,10 +1085,14 @@ export default {
         Vue.resolveTuneStarsClass = resolveTuneStarsClass;
         Vue.garageByRid = garageByRid;
         Vue.garageByHid = garageByHid;
-        Vue.garageListUpgraded = garageListUpgraded;
+        Vue.garageUpload = garageUpload;
         Vue.garageObj = garageObj;
-        Vue.addToGarageUpgraded = addToGarageUpgraded;
-        Vue.removeFromGarageUpgraded = removeFromGarageUpgraded;
+        Vue.addGarageEdit = addGarageEdit;
+        Vue.saveGarageEdits = saveGarageEdits;
+        Vue.discardGarageEdits = discardGarageEdits;
+        Vue.garageEditsDiff = garageEditsDiff;
+        Vue.sameGarageEdit = sameGarageEdit;
+        Vue.setGarageUpload = setGarageUpload;
         Vue.loadGarage = loadGarage;
         Vue.tryLoadGarageFromStorage = tryLoadGarageFromStorage;
         Vue.brands = brands;

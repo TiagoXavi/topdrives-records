@@ -91,6 +91,7 @@
       :showDelete="_g_car.showDelete"
       :showTunes="_g_car.showTunes"
       :showAvoid="_g_car.showAvoid"
+      :showRevert="_g_car.showRevert"
       :externalController="_g_car.externalController"
       class="App_BaseCarDetailDialog"
       @close="_g_car.close"
@@ -98,6 +99,7 @@
       @newIndex="_g_car.newIndex"
       @delete="_g_car.delete"
       @avoid="_g_car.avoid"
+      @revert="_g_car.revert"
     />
 
     <BaseCarDetailFull
@@ -4209,6 +4211,10 @@ body .Main_UserTw3:before {
 .Cg_DashShowMoreButton {
   margin-top: 4px;
   opacity: 1 !important;
+}
+/* cars not in the garage (My garage) */
+.D_Button.Row_ShowMoreButton.Cg_DashNewButton {
+  color: rgb(var(--d-text-green));
 }
 .Cg_DashUpgradesTitle {
   font-size: 12px;
