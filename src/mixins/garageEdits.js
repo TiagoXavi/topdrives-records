@@ -74,6 +74,7 @@ export default {
       return Vue.saveGarageEdits()
       .then(data => {
         if (!data) return null;
+        this.$store.commit("START_LOGROCKET", {});
         this.$store.commit("DEFINE_SNACK", {
           active: true,
           correct: true,
