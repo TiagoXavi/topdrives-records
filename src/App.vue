@@ -4241,7 +4241,15 @@ body .Main_UserTw3:before {
 .Cg_DashCompact .Cg_DashItemSolutionsColumn .Cg_BankButton:first-child {
   margin-top: 0px;
 }
-.Cg_DashCompact .Row_ShowMoreButton:first-child,
+.Cg_DashCompact .Row_ShowMoreButton {
+  width: auto;
+  margin-right: 0px;
+  margin-left: 0px;
+  padding: 8px 5px !important;
+}
+.Cg_DashCompact .Cg_DashShowMoreButtonBox {
+  gap: 0px;
+}
 .Cg_DashCompact .Cg_DashItemSolutionsColumn:empty:before {
   width: 68px;
   margin-right: 2px;

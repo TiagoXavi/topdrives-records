@@ -313,7 +313,10 @@ export default {
 .BaseRewards_ItemTier7,
 .BaseRewards_ItemTier8,
 .BaseRewards_ItemTier9,
-.BaseRewards_ItemTier10 {
+.BaseRewards_ItemTier10,
+.BaseRewards_ItemTier11,
+.BaseRewards_ItemTier12,
+.BaseRewards_ItemTier13 {
   --h: 182;
   --s: 27%;
   --l: 58%;

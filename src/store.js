@@ -157,6 +157,7 @@ export default new Vuex.Store({
       "Touma's Collection",
       "Trading Paint",
       "Two Tone",
+      "Winter Wonderland",
       "Ximena's Collection",
       "Ximena's Collection 2",
       "Year of the Dragon",

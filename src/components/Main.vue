@@ -1236,7 +1236,7 @@
                         </button>
                       </template>
 
-                      <div class="D_Center2">
+                      <div class="D_Center2 Cg_DashShowMoreButtonBox">
                         <button
                           v-if="item.solutions[irace].length > cgDashShowSolutionsCount-1"
                           class="D_Button D_ButtonLink Row_ShowMoreButton Cg_DashShowMoreButton"
@@ -5257,6 +5257,7 @@ export default {
       if (this.cgNewSubmitByModTemplate) return false;
       let show = true;
       if (this.forceShowAnalyse) return true;
+      if (!this.cgRound.races) return false;
       this.cgRound.races.find(race => {
         if (!race.rid || !race.tune) {
           show = false;
