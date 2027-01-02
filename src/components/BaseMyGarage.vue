@@ -1065,7 +1065,7 @@ export default {
       userGaragePast: {},
       otherDiffStats: {},
       userGaragePastYear: 2025,
-      enableGiveAway: true,
+      enableGiveAway: false,
       pointsPerRarity: {
         S: 20,
         A: 5,

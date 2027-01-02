@@ -14,7 +14,7 @@
         </button>
       </div>
     </div>
-    <div class="MainStuff_Group">
+    <!-- <div class="MainStuff_Group">
       <div class="MainStuff_Title">TDR Tools</div>
       <div class="MainStuff_Box">
         <button
@@ -24,7 +24,7 @@
           <span>{{ item.label }}</span>
         </button>
       </div>
-    </div>
+    </div> -->
   </div>
 </template>
 
